@@ -19,6 +19,7 @@ pub fn empty_project(v: Venue) -> Project {
         custom_library: Vec::new(),
         next_id: 1,
         rig: Vec::new(),
+        show: Default::default(),
     }
 }
 
@@ -146,12 +147,43 @@ pub fn sample_project(v: Venue) -> Project {
             }
         }
     }
+    pr.show = sample_cues(&s1, &s2);
     pr.scenes = vec![
         SceneState { name: "Act 1 Scene 1 – The Parlour".into(), state: s1 },
         SceneState { name: "Act 1 Scene 2 – The Garden".into(), state: s2 },
     ];
     pr.next_id = id;
     pr
+}
+
+/// A short cue list for the sample production: lighting looks, a scene change that
+/// auto-continues into moonlight, a fly cue and a network cue for QLab.
+fn sample_cues(s1: &StageState, s2: &StageState) -> crate::show::Show {
+    use crate::show::*;
+    let look = |st: &StageState| -> Vec<LightLevel> { st.lights.iter().map(|l| LightLevel { name: l.name.clone(), intensity: l.intensity, color: l.color }).collect() };
+    let with = |st: &StageState, name: &str| {
+        let mut c = st.clone();
+        apply_look(&mut c, name);
+        look(&c)
+    };
+    let mut show = Show::default();
+    let mut add = |number: &str, name: &str, kind: CueKind, duration: f32, follow: Follow, notes: &str| {
+        let id = show.take_id();
+        show.cues.push(Cue { id, number: number.into(), name: name.into(), kind, pre_wait: 0.0, duration, post_wait: 0.0, follow, midi: None, notes: notes.into(), color: None });
+    };
+    add("1", "Preset – stage dark", CueKind::Lighting { look: with(s1, "Blackout") }, 3.0, Follow::None, "House at half, audience coming in.");
+    add("2", "Lights up on the parlour", CueKind::Lighting { look: look(s1) }, 5.0, Follow::None, "On Mrs Ashdown's entrance.");
+    add("3", "Sunset through the window", CueKind::Lighting { look: with(s1, "Sunset") }, 8.0, Follow::None, "");
+    add("4", "Change to the garden", CueKind::Scenic { scene: Some(1), moves: Vec::new() }, 6.0, Follow::AutoContinue, "Trucks strike to the wings; drop flies in.");
+    add("4.5", "Moonlight", CueKind::Lighting { look: look(s2) }, 6.0, Follow::None, "Follows 4 automatically.");
+    if let Some(i) = s2.battens.iter().position(|b| b.kind == BattenKind::Drop) {
+        add("5", "Fly out the night-sky drop", CueKind::Scenic { scene: None, moves: vec![StageMove { what: MoveTarget::BattenHeight(i), value: s2.battens[i].height + 6.0 }] }, 8.0, Follow::None, "");
+    }
+    add("6", "Tell QLab: GO", CueKind::Network { host: "127.0.0.1".into(), port: 53000, address: "/go".into(), args: String::new() }, 0.0, Follow::None, "Fires the next cue in a QLab workspace on this computer.");
+    add("7", "Blackout", CueKind::Lighting { look: with(s2, "Blackout") }, 2.0, Follow::None, "End of Act 1.");
+    let id = show.take_id();
+    show.cart.push(Cue { id, number: "C1".into(), name: "Stop everything".into(), kind: CueKind::Stop { target: 0 }, pre_wait: 0.0, duration: 1.0, post_wait: 0.0, follow: Follow::None, midi: None, notes: String::new(), color: Some([170, 50, 50]) });
+    show
 }
 
 pub fn apply_look(s: &mut StageState, look: &str) {

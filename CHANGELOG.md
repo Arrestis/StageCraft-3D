@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.7.0 – show control: cue stack, sound and network
+
+- **Workspaces**: *Set*, *Rig* and *Show* buttons switch between set design, lighting & rigging,
+  and show & cue control, so the 3D view stays uncluttered.
+- **Cue stack drawer** (Show workspace): a QLab-style cue list with cue number, name, type,
+  pre-wait, fade / move time, post-wait and *Then* (wait for GO, auto-continue after the
+  post-wait, or auto-follow when the cue ends). Big **GO** button and the **Space** bar, **P**
+  to pause / resume, **Esc** panic (every sound fades out in a second, every cue stops) and
+  *Reset stage*. Click a cue to stand by on it; running cues show their progress.
+- **Cue types**: Audio (WAV, MP3, OGG, FLAC; volume, pan, Stereo FOH or Stage Monitor output,
+  start / end trim, loop, fade in / out with linear, S or exponential curves; the sound can be
+  kept inside the project file), Fade (volume and playback speed / pitch of one sound or all,
+  optionally stopping it), Stage (change to a saved scene layout and / or glide fly bars,
+  curtains, revolve, pit lift, stage lift and winches), Lighting (crossfade to a recorded look),
+  Group (fire several cues together), Stop, and Network (OSC to QLab, ETC Eos, MultiPlay, SCS,
+  Companion, with ready-made messages).
+- **Cue cart**: a grid of coloured pads for spot effects, fired with a click (click again to stop).
+- **MIDI**: any cue can be fired by a MIDI note or controller (with *Learn*), and MIDI Show
+  Control GO / STOP / RESUME / ALL_OFF / RESET is understood (GO with a cue number fires that cue).
+- **Network I/O tab**: this computer's addresses; Art-Net and sACN (E1.31) input that drives the
+  3D fixtures' intensity, colour and moving-head pan / tilt live from ETC Eos / Nomad, MagicQ,
+  grandMA3 onPC, QLC+, Lightkey or Daslight (on this computer or the theatre network), with a
+  universe monitor; an OSC listener (`/stagecraft/go`, `/cue/{n}/go`, `/scene/{n}`,
+  `/fly/{bar}/height`, `/revolve`, `/light/{channel}/level`, `/ping`...); a message monitor;
+  *Test ping*, *Test cue* and test tones for each sound output.
+- Sound plays through each system's own audio service (Windows multimedia, PulseAudio / PipeWire
+  on Linux, the Mac's audio queue) and MIDI through each system's own MIDI service, so the app
+  stays a single program that works offline.
+- The sample production comes with a short cue list.
+
 ## v0.6.0 – expandable venues, rigging and fixtures
 
 - **Add new theatre**: a four-step wizard (name and starting point, stage, flying and machinery,

@@ -185,6 +185,10 @@ pub struct App {
     pub my_venues: Vec<crate::venue_lib::VenueFile>,
     /// The Add New Theatre wizard, while it is open.
     pub wizard: Option<crate::wizard::Wizard>,
+    /// The running show: playhead, running cues, sound, network and MIDI.
+    pub show_rt: crate::show::Runtime,
+    /// Folder of the project file last opened or saved (sound files are looked for there).
+    pub project_dir: Option<std::path::PathBuf>,
 }
 
 fn load_logo(ctx: &egui::Context) -> Option<egui::TextureHandle> {
@@ -263,6 +267,8 @@ impl App {
             test_mode,
             my_venues: if test_mode { Vec::new() } else { crate::venue_lib::load_all() },
             wizard: None,
+            show_rt: Default::default(),
+            project_dir: None,
         };
         app.snap_display();
         app.apply_cam_preset(CamPreset::Overview, false, 1.6);
@@ -344,6 +350,22 @@ impl App {
                     "wizard" => app.wizard = Some(crate::wizard::Wizard::new(&app.project.venue, val.parse().unwrap_or(1))),
                     // A truss on a winch, a boom and a tower, with movers, an LED wash, a hazer and a gobo.
                     "demorig" => app.demo_rig(),
+                    // Show control: drawer=list|cart|net, cuesel=<index>, go=<how many GOs>, playhead=<index>.
+                    "drawer" => {
+                        app.show_rt.drawer = true;
+                        app.show_rt.tab = match val {
+                            "cart" => crate::show::DrawerTab::Cart,
+                            "net" => crate::show::DrawerTab::Network,
+                            _ => crate::show::DrawerTab::List,
+                        };
+                    }
+                    "cuesel" => app.show_rt.sel = val.parse().ok().map(|i| (false, i)),
+                    "playhead" => app.show_rt.playhead = val.parse().unwrap_or(0),
+                    "go" => {
+                        for _ in 0..val.parse::<usize>().unwrap_or(1) {
+                            app.go(0.0);
+                        }
+                    }
                     "startup" => app.show_startup_win = true,
                     "open" => {
                         let i = (app.sel & !OBJ_MASK) as usize;
@@ -398,6 +420,20 @@ impl App {
         self.disp.revolve = s.revolve_angle;
         self.disp.pit = s.pit_lift;
         self.disp.lift = s.stage_lift;
+        let h = &self.show_rt.hold;
+        for (i, v) in h.batten_h.iter().enumerate() {
+            if let (Some(v), Some(d)) = (v, self.disp.batten_h.get_mut(i)) {
+                *d = *v;
+            }
+        }
+        for (i, v) in h.batten_open.iter().enumerate() {
+            if let (Some(v), Some(d)) = (v, self.disp.batten_open.get_mut(i)) {
+                *d = *v;
+            }
+        }
+        self.disp.revolve = h.revolve.unwrap_or(self.disp.revolve);
+        self.disp.pit = h.pit.unwrap_or(self.disp.pit);
+        self.disp.lift = h.lift.unwrap_or(self.disp.lift);
     }
 
     /// Glide shown values towards the scene's values. Returns true while moving.
@@ -427,12 +463,16 @@ impl App {
                 *cur = goal;
             }
         };
+        // The show may be holding things where a cue put them.
+        let hold = self.show_rt.hold.clone();
         for (i, b) in s.battens.iter().enumerate() {
-            step(&mut self.disp.batten_h[i], b.height, 1.6, &mut moving);
-            step(&mut self.disp.batten_open[i], b.open, 0.9, &mut moving);
+            let gh = hold.batten_h.get(i).copied().flatten().unwrap_or(b.height);
+            let go = hold.batten_open.get(i).copied().flatten().unwrap_or(b.open);
+            step(&mut self.disp.batten_h[i], gh, 1.6, &mut moving);
+            step(&mut self.disp.batten_open[i], go, 0.9, &mut moving);
         }
         // Revolve takes the short way round.
-        let goal = s.revolve_angle;
+        let goal = hold.revolve.unwrap_or(s.revolve_angle);
         let mut cur = self.disp.revolve;
         let diff = goal - cur;
         if diff.abs() > 1e-3 {
@@ -443,8 +483,8 @@ impl App {
             cur = goal;
         }
         self.disp.revolve = cur;
-        step(&mut self.disp.pit, s.pit_lift, 0.6, &mut moving);
-        step(&mut self.disp.lift, s.stage_lift, 0.6, &mut moving);
+        step(&mut self.disp.pit, hold.pit.unwrap_or(s.pit_lift), 0.6, &mut moving);
+        step(&mut self.disp.lift, hold.lift.unwrap_or(s.stage_lift), 0.6, &mut moving);
         moving
     }
 
@@ -663,6 +703,7 @@ impl App {
             ctx.request_repaint();
         }
         crate::joins::apply(self.state_mut());
+        self.show_frame(&ctx, dt, now);
         self.warnings = checks::check(&self.project, &self.disp);
 
         // While the start-up screen shows, a key press only closes it.
@@ -672,6 +713,9 @@ impl App {
 
         egui::Panel::top("top").show(ui, |ui| self.top_bar(ui, now));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
+        if self.show_rt.drawer {
+            egui::Panel::bottom("cue_drawer").resizable(true).default_size(330.0).min_size(180.0).show(ui, |ui| self.cue_drawer(ui, now));
+        }
         egui::Panel::left("left").resizable(true).default_size(300.0).min_size(250.0).show(ui, |ui| {
             self.left_panel(ui, now);
         });
@@ -785,7 +829,10 @@ impl App {
         {
             match serde_json::to_string_pretty(&self.project) {
                 Ok(txt) => match std::fs::write(&path, txt) {
-                    Ok(_) => self.notify("Project saved", now),
+                    Ok(_) => {
+                        self.project_dir = path.parent().map(|p| p.to_path_buf());
+                        self.notify("Project saved", now)
+                    }
                     Err(e) => self.notify(format!("Save failed: {e}"), now),
                 },
                 Err(e) => self.notify(format!("Save failed: {e}"), now),
@@ -803,8 +850,14 @@ impl App {
                     p.current = p.current.min(p.scenes.len() - 1);
                     self.project = p;
                     self.sel = 0;
+                    self.project_dir = path.parent().map(|p| p.to_path_buf());
+                    self.panic(now);
+                    self.reset_stage();
+                    self.show_rt.playhead = 0;
+                    self.show_rt.sel = None;
                     self.snap_display();
                     self.apply_cam_preset(self.cam_preset, false, 1.6);
+                    self.preload_audio();
                     self.notify("Project opened", now);
                 }
                 Err(e) => self.notify(format!("Couldn't open that file: {e}"), now),
@@ -847,6 +900,10 @@ impl App {
         if i < self.project.scenes.len() {
             self.project.current = i;
             self.sel = 0;
+            // A new scene brings its own positions and lighting.
+            self.show_rt.hold = Default::default();
+            self.show_rt.lights = None;
+            self.show_rt.light_fade = None;
             // Displayed values glide to the new scene's values (fly cues, revolve, lifts).
             if !self.animate {
                 self.snap_display();
@@ -879,7 +936,21 @@ impl App {
         let fine = ctx.input(|i| i.modifiers.shift);
         let step = if fine { 0.01 } else if self.snap { self.snap_step } else { 0.05 };
         let rstep = if fine { 1.0 } else { self.rot_step };
+        // Show control: Space = GO, P = pause / resume, Esc = panic while anything runs.
+        let (space, pkey) = ctx.input(|i| (i.key_pressed(egui::Key::Space), i.key_pressed(egui::Key::P) && !i.modifiers.command));
+        if space && !self.project.show.cues.is_empty() {
+            self.go(now);
+        }
+        if pkey {
+            let p = !self.show_rt.paused;
+            self.pause(p);
+            self.notify(if p { "Paused (P to resume)" } else { "Resumed" }, now);
+        }
         if esc {
+            let sounding = self.show_rt.audio.as_ref().map(|a| !a.mixer.lock().unwrap().voices.is_empty()).unwrap_or(false);
+            if self.show_rt.is_running() || sounding {
+                self.panic(now);
+            }
             self.sel = 0;
             self.aim_mode = false;
         }
@@ -1323,7 +1394,8 @@ impl App {
                 opts.draft = Some(library::make_piece(&b.item, 0, pos));
             }
         }
-        let (geo, labels) = scene::build(&self.project, &self.disp, &opts);
+        let shown = self.shown_project();
+        let (geo, labels) = scene::build(shown.as_ref().unwrap_or(&self.project), &self.disp, &opts);
         let mut flagged: Vec<u32> = if self.show_warnings { self.warnings.iter().map(|w| OBJ_PIECE + w.piece as u32).collect() } else { vec![] };
         flagged.sort_unstable();
         flagged.dedup();

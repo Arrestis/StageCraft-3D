@@ -1008,4 +1008,7 @@ pub struct Project {
     /// Rigging added to this venue: bars, booms, stands, trusses, winches and masking.
     #[serde(default)]
     pub rig: Vec<RigItem>,
+    /// Cue list, cue cart and show-control settings.
+    #[serde(default)]
+    pub show: crate::show::Show,
 }

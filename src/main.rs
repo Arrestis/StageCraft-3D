@@ -9,12 +9,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod audio;
 mod builder;
 mod checks;
+mod dmxin;
 mod inspector;
 mod joins;
 mod library;
 mod math;
+mod midi;
+mod net;
+mod osc;
 mod mesh;
 mod model;
 mod panels;
@@ -24,6 +29,9 @@ mod rig;
 mod rigpanel;
 mod sample;
 mod scene;
+mod show;
+mod showengine;
+mod showpanel;
 mod startup;
 mod style;
 mod venue_lib;

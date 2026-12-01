@@ -42,6 +42,16 @@ Free and open-source software under the GNU GPL v3.
   machine (beams show up more in haze) and PA speakers, each clamped to a bar, boom, truss or
   stand, with DMX universe, address and channel, gel (Lee numbers), gobo (projected in the
   preview) and focus notes.
+- **Show control** – a QLab-style cue stack (Space = GO, P = pause, Esc = panic) with audio,
+  fade, stage (scene changes, fly bars, curtains, revolve, lifts, winches), lighting-look,
+  group, stop and network (OSC) cues, pre- and post-waits, auto-continue / auto-follow, and a
+  cue cart of spot-effect pads. Sounds (WAV, MP3, OGG, FLAC) play to a Stereo FOH or Stage
+  Monitor output with fades, pan, trims and loops.
+- **Show network (no internet needed)** – Art-Net and sACN input so a lighting desk or PC
+  software (Eos, MagicQ, grandMA3 onPC, QLC+, Lightkey, Daslight) drives the 3D fixtures live;
+  OSC out to QLab, Eos, MultiPlay, SCS or Companion; OSC in so they can fire Stagecraft cues,
+  scenes and fly moves; MIDI notes / CCs and MIDI Show Control; and a Network I/O tab with
+  addresses, universes, a message monitor and test buttons.
 - **DMX patch** – the Patch tab lists every fixture's channel, universe and address, flags
   overlapping addresses, patches new fixtures automatically, and exports or imports the patch
   as a CSV file for ETC Eos, ChamSys MagicQ, QLC+ or your paperwork.

@@ -80,6 +80,7 @@ impl App {
                 if ui.button("✨ New project (keep venue)").clicked() {
                     let v = self.project.venue.clone();
                     self.project = crate::sample::empty_project(v);
+                    self.reset_show();
                     self.sel = 0;
                     self.snap_display();
                     ui.close();
@@ -87,6 +88,7 @@ impl App {
                 if ui.button("🎭 Load sample production").clicked() {
                     let v = self.project.venue.clone();
                     self.project = crate::sample::sample_project(v);
+                    self.reset_show();
                     self.sel = 0;
                     self.snap_display();
                     ui.close();
@@ -125,6 +127,8 @@ impl App {
             }
         });
         ui.horizontal_wrapped(|ui| {
+            self.workspace_bar(ui);
+            ui.separator();
             if ui.selectable_label(self.work_mode, "💡 Work Light").on_hover_text("Even, bright light for building the set").clicked() {
                 self.work_mode = true;
             }
