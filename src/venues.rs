@@ -579,6 +579,7 @@ fn end_stage_lights(v: &Venue, battens: &[Batten]) -> Vec<Light> {
         beam_deg: beam,
         intensity: i,
         color: c,
+        ..Default::default()
     };
     // FOH 1: on the bulkhead just in front of the stage edge.
     let n1 = 8;
@@ -629,6 +630,7 @@ fn end_stage_lights(v: &Venue, battens: &[Batten]) -> Vec<Light> {
                 beam_deg: 50.0,
                 intensity: 0.4,
                 color: if i % 2 == 0 { cool } else { warm },
+                ..Default::default()
             });
         }
     }
@@ -710,6 +712,7 @@ pub fn default_lights(v: &Venue, battens: &[Batten]) -> Vec<Light> {
             beam_deg: 24.0,
             intensity: 0.8,
             color: if i % 2 == 0 { warm } else { white },
+            ..Default::default()
         });
     }
     // Side-wall perches near the stage and booms further back (cross light from the house).
@@ -730,6 +733,7 @@ pub fn default_lights(v: &Venue, battens: &[Batten]) -> Vec<Light> {
                 beam_deg: beam,
                 intensity: 0.55,
                 color: if sx > 0.0 { cool } else { warm },
+                ..Default::default()
             });
         }
     }
@@ -752,6 +756,7 @@ pub fn default_lights(v: &Venue, battens: &[Batten]) -> Vec<Light> {
                     beam_deg: 70.0,
                     intensity: 0.7,
                     color: [0.35, 0.5, 1.0],
+                    ..Default::default()
                 });
             }
             continue;
@@ -767,6 +772,7 @@ pub fn default_lights(v: &Venue, battens: &[Batten]) -> Vec<Light> {
                 beam_deg: 48.0,
                 intensity: 0.6,
                 color: if lx_count % 2 == 1 { warm } else { cool },
+                ..Default::default()
             });
         }
     }
@@ -785,6 +791,7 @@ pub fn default_lights(v: &Venue, battens: &[Batten]) -> Vec<Light> {
                 beam_deg: 30.0,
                 intensity: 0.5,
                 color: if sx > 0.0 { cool } else { warm },
+                ..Default::default()
             });
         }
     }
@@ -793,7 +800,8 @@ pub fn default_lights(v: &Venue, battens: &[Batten]) -> Vec<Light> {
 
 pub fn fresh_state(v: &Venue) -> StageState {
     let battens = default_battens(v);
-    let lights = default_lights(v, &battens);
+    let mut lights = default_lights(v, &battens);
+    crate::patch::auto_patch(&mut lights);
     StageState {
         pieces: Vec::new(),
         battens,

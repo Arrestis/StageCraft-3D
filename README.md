@@ -29,8 +29,22 @@ Free and open-source software under the GNU GPL v3.
 - **Rigging** – house curtain, legs and borders, drops and tabs on battens that fly in and out
   with height readouts (or stay dead-hung where there is no fly tower).
 - **Machinery** – revolve with angle control, orchestra pit lift and stage lift.
+- **My venues** – add any theatre with the *Add new theatre* wizard: start from a preset or a
+  blank stage, type the measurements in or paste the venue's tech spec and let the app read the
+  numbers out (an optional *Look up online* button opens a web search). Your venues are kept
+  on this computer, can be saved with their own rig, and import / export as `.venue.json` files.
+- **Rigging you add** – FOH bars, LX bars, truss spans, side booms, floor stands, truss towers,
+  motorised winches (which can carry a bar or truss and fly it in and out) and masking legs and
+  borders, placed, turned and trimmed anywhere in the venue.
 - **Lighting** – front-of-house, overhead bars and side positions with aimable lights, beam
-  cones, colour and intensity, and a Work Light / Cue Lighting switch.
+  cones, colour and intensity, and a Work Light / Cue Lighting switch. Fixture library:
+  profile / ellipsoidal, Fresnel, PAR, cyc flood, LED wash, moving head spot and beam, haze
+  machine (beams show up more in haze) and PA speakers, each clamped to a bar, boom, truss or
+  stand, with DMX universe, address and channel, gel (Lee numbers), gobo (projected in the
+  preview) and focus notes.
+- **DMX patch** – the Patch tab lists every fixture's channel, universe and address, flags
+  overlapping addresses, patches new fixtures automatically, and exports or imports the patch
+  as a CSV file for ETC Eos, ChamSys MagicQ, QLC+ or your paperwork.
 - **Set pieces** – a library of furniture and scenery, plus a Custom Piece Builder (boxes, flats,
   columns, ramps, stairs, hinged doors and lids, with exact sizes, position, rotation and material).
   Every library piece has its own settings (a door flat's door width, height, position, hinge
@@ -45,7 +59,7 @@ Free and open-source software under the GNU GPL v3.
 - **Easy controls** – Director, 3/4 Overview, Ground Plan, SL / SR Wing and Free Orbit cameras;
   click or outliner selection, drag, nudge, rotate in 15° or 1° steps, snap to grid, and
   warnings for pieces off the stage, in the sightlines, on the curtain line or too tall.
-- **Scenes and export** – save several scenes or act states, save/open a project file (JSON) and
+- **Scenes and export** – save several scenes or act states, save/open a project file (`.stagecraft`, plain JSON) and
   export a PNG snapshot of the view.
 
 ## Download and install

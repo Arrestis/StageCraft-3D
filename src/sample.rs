@@ -18,6 +18,7 @@ pub fn empty_project(v: Venue) -> Project {
         current: 0,
         custom_library: Vec::new(),
         next_id: 1,
+        rig: Vec::new(),
     }
 }
 
@@ -163,6 +164,9 @@ pub fn apply_look(s: &mut StageState, look: &str) {
     let red = [1.0, 0.2, 0.12];
     let magenta = [1.0, 0.3, 0.65];
     for l in s.lights.iter_mut() {
+        if !l.kind.emits_light() {
+            continue;
+        }
         let foh = matches!(&l.mount, LightMount::Fixed { position_name, .. } if position_name.contains("FOH"));
         let boom = matches!(&l.mount, LightMount::Fixed { position_name, .. } if position_name.contains("boom"));
         let cyc = l.kind == LightKind::Flood;
@@ -222,6 +226,7 @@ pub fn apply_look(s: &mut StageState, look: &str) {
         };
         l.intensity = i;
         l.color = c;
+        l.gel.clear();
     }
     s.house_lights = if look == "Blackout" { 0.0 } else { 0.05 };
 }

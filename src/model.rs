@@ -426,15 +426,39 @@ pub enum LightKind {
     Fresnel,
     Par,
     Flood,
+    LedWash,
+    MovingSpot,
+    MovingBeam,
+    Hazer,
+    Speaker,
 }
 
 impl LightKind {
     pub fn label(self) -> &'static str {
         match self {
-            LightKind::Profile => "Profile spot",
+            LightKind::Profile => "Profile / ellipsoidal spot",
             LightKind::Fresnel => "Fresnel wash",
             LightKind::Par => "PAR can",
             LightKind::Flood => "Cyc flood",
+            LightKind::LedWash => "LED wash (RGBW)",
+            LightKind::MovingSpot => "Moving head spot",
+            LightKind::MovingBeam => "Moving head beam",
+            LightKind::Hazer => "Haze / smoke machine",
+            LightKind::Speaker => "PA speaker",
+        }
+    }
+    /// Short name for patch lists.
+    pub fn short(self) -> &'static str {
+        match self {
+            LightKind::Profile => "Profile",
+            LightKind::Fresnel => "Fresnel",
+            LightKind::Par => "PAR",
+            LightKind::Flood => "Cyc flood",
+            LightKind::LedWash => "LED wash",
+            LightKind::MovingSpot => "Mover spot",
+            LightKind::MovingBeam => "Mover beam",
+            LightKind::Hazer => "Hazer",
+            LightKind::Speaker => "Speaker",
         }
     }
     pub fn default_beam(self) -> f32 {
@@ -443,9 +467,47 @@ impl LightKind {
             LightKind::Fresnel => 45.0,
             LightKind::Par => 30.0,
             LightKind::Flood => 80.0,
+            LightKind::LedWash => 40.0,
+            LightKind::MovingSpot => 18.0,
+            LightKind::MovingBeam => 4.0,
+            LightKind::Hazer => 30.0,
+            LightKind::Speaker => 90.0,
         }
     }
-    pub const ALL: [LightKind; 4] = [LightKind::Profile, LightKind::Fresnel, LightKind::Par, LightKind::Flood];
+    /// DMX channels the fixture uses (0 = not on DMX).
+    pub fn footprint(self) -> u16 {
+        match self {
+            LightKind::Profile | LightKind::Fresnel | LightKind::Par | LightKind::Flood => 1,
+            LightKind::LedWash => 8,
+            LightKind::MovingSpot => 16,
+            LightKind::MovingBeam => 14,
+            LightKind::Hazer => 2,
+            LightKind::Speaker => 0,
+        }
+    }
+    /// Gives out light (a beam and a pool on the stage).
+    pub fn emits_light(self) -> bool {
+        !matches!(self, LightKind::Hazer | LightKind::Speaker)
+    }
+    /// Takes a gobo (a pattern in the beam).
+    pub fn takes_gobo(self) -> bool {
+        matches!(self, LightKind::Profile | LightKind::MovingSpot | LightKind::MovingBeam)
+    }
+    /// Mixes its own colour (no gel needed).
+    pub fn mixes_colour(self) -> bool {
+        matches!(self, LightKind::LedWash | LightKind::MovingSpot | LightKind::MovingBeam)
+    }
+    pub const ALL: [LightKind; 9] = [
+        LightKind::Profile,
+        LightKind::Fresnel,
+        LightKind::Par,
+        LightKind::Flood,
+        LightKind::LedWash,
+        LightKind::MovingSpot,
+        LightKind::MovingBeam,
+        LightKind::Hazer,
+        LightKind::Speaker,
+    ];
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -454,6 +516,26 @@ pub enum LightMount {
     Batten { index: usize, x: f32 },
     /// Fixed position: FOH bridge, booms, ladders.
     Fixed { pos: [f32; 3], position_name: String },
+    /// Clamped to a piece of the venue's own rigging (bar, boom, stand, truss) at a distance
+    /// along it (across a bar, up a boom).
+    Rig { id: u32, along: f32 },
+}
+
+/// Where a fixture sits in the DMX world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dmx {
+    /// Console channel number (0 = not given one yet).
+    pub channel: u32,
+    /// DMX universe, from 1.
+    pub universe: u16,
+    /// Start address in the universe, 1-512 (0 = unpatched).
+    pub address: u16,
+}
+
+impl Default for Dmx {
+    fn default() -> Self {
+        Dmx { channel: 0, universe: 1, address: 0 }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -465,6 +547,174 @@ pub struct Light {
     pub beam_deg: f32,
     pub intensity: f32,
     pub color: [f32; 3],
+    #[serde(default)]
+    pub dmx: Dmx,
+    /// Gel number and name, e.g. "L201 Full CT Blue" (empty = open white / no colour).
+    #[serde(default)]
+    pub gel: String,
+    /// Gobo pattern (index into `GOBOS`, 0 = none).
+    #[serde(default)]
+    pub gobo: u8,
+    /// What it is focused on, in words ("DSC chair", "cyc").
+    #[serde(default)]
+    pub focus: String,
+}
+
+impl Default for Light {
+    fn default() -> Self {
+        Light {
+            name: "Light".into(),
+            kind: LightKind::Fresnel,
+            mount: LightMount::Fixed { pos: [0.0, 5.0, 0.0], position_name: String::new() },
+            target: [0.0, 0.0, -2.0],
+            beam_deg: 40.0,
+            intensity: 0.8,
+            color: [1.0, 0.95, 0.85],
+            dmx: Dmx::default(),
+            gel: String::new(),
+            gobo: 0,
+            focus: String::new(),
+        }
+    }
+}
+
+/// Common lighting gels (Lee numbers) with an approximate colour of the light through them.
+pub const GEL_LIBRARY: [(&str, [f32; 3]); 22] = [
+    ("Open white (no colour)", [1.0, 0.96, 0.9]),
+    ("L201 Full CT Blue", [0.70, 0.82, 1.0]),
+    ("L202 Half CT Blue", [0.84, 0.90, 1.0]),
+    ("L203 Quarter CT Blue", [0.92, 0.94, 1.0]),
+    ("L204 Full CT Orange", [1.0, 0.72, 0.45]),
+    ("L205 Half CT Orange", [1.0, 0.82, 0.62]),
+    ("L206 Quarter CT Orange", [1.0, 0.89, 0.76]),
+    ("L147 Apricot", [1.0, 0.68, 0.48]),
+    ("L152 Pale Gold", [1.0, 0.86, 0.66]),
+    ("L162 Bastard Amber", [1.0, 0.84, 0.72]),
+    ("L101 Yellow", [1.0, 0.92, 0.3]),
+    ("L105 Orange", [1.0, 0.55, 0.12]),
+    ("L106 Primary Red", [1.0, 0.08, 0.08]),
+    ("L026 Bright Red", [0.95, 0.06, 0.18]),
+    ("L128 Bright Pink", [1.0, 0.25, 0.62]),
+    ("L180 Dark Lavender", [0.55, 0.38, 1.0]),
+    ("L181 Congo Blue", [0.28, 0.12, 0.85]),
+    ("L119 Dark Blue", [0.12, 0.25, 1.0]),
+    ("L132 Medium Blue", [0.18, 0.48, 1.0]),
+    ("L117 Steel Blue", [0.68, 0.88, 1.0]),
+    ("L139 Primary Green", [0.12, 0.75, 0.2]),
+    ("L124 Dark Green", [0.1, 0.62, 0.38]),
+];
+
+/// Gobo patterns the 3D preview can project.
+pub const GOBOS: [&str; 7] = ["None", "Leaf breakup", "Window panes", "Stars", "Water ripple", "Blinds / bars", "Dots"];
+
+/// Kinds of rigging you can add anywhere in the venue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RigKind {
+    /// Front-of-house lighting bar over the audience.
+    FohBar,
+    /// Stage electric (LX bar) over the stage.
+    LxBar,
+    /// Box truss span hung horizontally.
+    Truss,
+    /// Upright boom pipe on a floor base (side light).
+    SideBoom,
+    /// Floor stand (tripod) for a fixture or speaker.
+    FloorStand,
+    /// Upright box-truss tower.
+    TrussTower,
+    /// Motorised winch / chain hoist; can carry a bar or truss.
+    Winch,
+    /// Black masking leg (standing curtain).
+    MaskingLeg,
+    /// Black masking border (hanging curtain).
+    MaskingBorder,
+}
+
+impl RigKind {
+    pub const ALL: [RigKind; 9] = [
+        RigKind::FohBar,
+        RigKind::LxBar,
+        RigKind::Truss,
+        RigKind::SideBoom,
+        RigKind::FloorStand,
+        RigKind::TrussTower,
+        RigKind::Winch,
+        RigKind::MaskingLeg,
+        RigKind::MaskingBorder,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            RigKind::FohBar => "FOH bar",
+            RigKind::LxBar => "LX bar (stage electric)",
+            RigKind::Truss => "Truss span",
+            RigKind::SideBoom => "Side boom",
+            RigKind::FloorStand => "Floor stand",
+            RigKind::TrussTower => "Truss tower",
+            RigKind::Winch => "Motorised winch",
+            RigKind::MaskingLeg => "Masking leg",
+            RigKind::MaskingBorder => "Masking border",
+        }
+    }
+    pub fn icon(self) -> &'static str {
+        match self {
+            RigKind::FohBar | RigKind::LxBar => "━",
+            RigKind::Truss => "▤",
+            RigKind::SideBoom => "┃",
+            RigKind::FloorStand => "⅄",
+            RigKind::TrussTower => "▥",
+            RigKind::Winch => "⚙",
+            RigKind::MaskingLeg | RigKind::MaskingBorder => "▮",
+        }
+    }
+    /// Lies horizontally (fixtures spread along its length).
+    pub fn is_bar(self) -> bool {
+        matches!(self, RigKind::FohBar | RigKind::LxBar | RigKind::Truss)
+    }
+    /// Stands upright (fixtures go up its height).
+    pub fn is_upright(self) -> bool {
+        matches!(self, RigKind::SideBoom | RigKind::FloorStand | RigKind::TrussTower)
+    }
+    /// Fixtures can be clamped to it.
+    pub fn holds_fixtures(self) -> bool {
+        self.is_bar() || self.is_upright()
+    }
+}
+
+/// A piece of rigging placed by the user: a bar, boom, stand, truss, winch or masking.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RigItem {
+    pub id: u32,
+    pub name: String,
+    pub kind: RigKind,
+    /// Centre of a bar / masking piece, or the foot of a boom, stand or tower (x, y, z).
+    /// For bars and borders y is the trim height; for a winch it is the motor height.
+    pub pos: [f32; 3],
+    /// Turn about the vertical axis, degrees (0 = parallel to the setting line).
+    pub rot: f32,
+    /// Length of a bar or truss, height of a boom / stand / tower, width of masking.
+    pub length: f32,
+    /// Drop of masking, or a winch's cable length.
+    pub drop: f32,
+    /// Colour of masking.
+    pub color: [u8; 3],
+    pub visible: bool,
+    /// A winch can carry a bar or truss: the bar's trim follows the winch.
+    #[serde(default)]
+    pub carries: Option<u32>,
+}
+
+impl RigItem {
+    /// World position of a point `along` this item (across a bar, up an upright).
+    pub fn point_along(&self, along: f32) -> [f32; 3] {
+        let (s, c) = self.rot.to_radians().sin_cos();
+        if self.kind.is_upright() {
+            // Fixtures sit on a short side arm facing the stage.
+            [self.pos[0], self.pos[1] + along.clamp(0.2, self.length.max(0.3)), self.pos[2]]
+        } else {
+            let a = along.clamp(-self.length * 0.5, self.length * 0.5);
+            [self.pos[0] + a * c, self.pos[1] - 0.3, self.pos[2] - a * s]
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -755,4 +1005,7 @@ pub struct Project {
     pub current: usize,
     pub custom_library: Vec<LibItem>,
     pub next_id: u32,
+    /// Rigging added to this venue: bars, booms, stands, trusses, winches and masking.
+    #[serde(default)]
+    pub rig: Vec<RigItem>,
 }

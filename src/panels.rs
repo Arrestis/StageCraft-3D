@@ -225,7 +225,7 @@ impl App {
     pub fn left_panel(&mut self, ui: &mut Ui, now: f64) {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            for (t, l) in [(LeftTab::Venue, "🏛 Venue"), (LeftTab::Library, "🛋 Pieces"), (LeftTab::Lighting, "💡 Lights"), (LeftTab::Scenes, "🎬 Scenes")] {
+            for (t, l) in [(LeftTab::Venue, "🏛 Venue"), (LeftTab::Library, "🛋 Pieces"), (LeftTab::Lighting, "💡 Lights"), (LeftTab::Patch, "🔌 Patch"), (LeftTab::Scenes, "🎬 Scenes")] {
                 if ui.selectable_label(self.tab == t, RichText::new(l).size(13.5)).clicked() {
                     self.tab = t;
                 }
@@ -236,6 +236,7 @@ impl App {
             LeftTab::Venue => self.venue_tab(ui, now),
             LeftTab::Library => self.library_tab(ui, now),
             LeftTab::Lighting => self.lighting_tab(ui, now),
+            LeftTab::Patch => self.patch_tab(ui, now),
             LeftTab::Scenes => self.scenes_tab(ui, now),
         });
     }
@@ -253,6 +254,7 @@ impl App {
         if let Some(v) = pick {
             self.set_venue(v, now);
         }
+        self.venue_library_section(ui, now);
         ui.separator();
         let feet = self.feet;
         let v = &mut self.project.venue;
@@ -509,56 +511,9 @@ impl App {
                 }
             }
         });
-        heading(ui, "Rig");
-        let lx: Vec<(usize, String)> = self.state().battens.iter().enumerate().filter(|(_, b)| b.kind == BattenKind::Lighting).map(|(i, b)| (i, b.name.clone())).collect();
-        let pw = self.project.venue.pros_width * 0.5;
-        let depth = self.project.venue.stage_depth;
-        let foh_z = self.project.venue.house_start_z() + 3.5;
-        let ph = self.project.venue.pros_height;
-        let mut add: Option<Light> = None;
-        let dists: Vec<f32> = self.state().battens.iter().map(|b| b.dist).collect();
-        ui.horizontal_wrapped(|ui| {
-            ui.menu_button("+ Light on a bar", |ui| {
-                for (i, n) in &lx {
-                    if ui.button(n).clicked() {
-                        let d = dists[*i];
-                        add = Some(Light {
-                            name: "Light".into(),
-                            kind: LightKind::Fresnel,
-                            mount: LightMount::Batten { index: *i, x: 0.0 },
-                            target: [0.0, 0.0, -d + 0.5],
-                            beam_deg: 40.0,
-                            intensity: 0.8,
-                            color: [1.0, 0.9, 0.75],
-                        });
-                        ui.close();
-                    }
-                }
-            });
-            let new_fixed = |name: &str, pos: [f32; 3], target: [f32; 3], posname: &str, kind: LightKind| Light {
-                name: name.into(),
-                kind,
-                mount: LightMount::Fixed { pos, position_name: posname.into() },
-                target,
-                beam_deg: kind.default_beam(),
-                intensity: 0.8,
-                color: [1.0, 0.95, 0.85],
-            };
-            if ui.button("+ SL boom").clicked() {
-                add = Some(new_fixed("SL boom", [pw + 0.9, 1.8, -depth * 0.4], [0.0, 1.0, -depth * 0.4], "SL boom", LightKind::Par));
-            }
-            if ui.button("+ SR boom").clicked() {
-                add = Some(new_fixed("SR boom", [-pw - 0.9, 1.8, -depth * 0.4], [0.0, 1.0, -depth * 0.4], "SR boom", LightKind::Par));
-            }
-            if ui.button("+ FOH").clicked() {
-                add = Some(new_fixed("FOH", [0.0, ph + 1.0, foh_z], [0.0, 1.2, -1.0], "FOH bridge", LightKind::Profile));
-            }
-        });
-        if let Some(mut l) = add {
-            l.name = format!("{} {}", l.name, self.state().lights.len() + 1);
-            self.state_mut().lights.push(l);
-            self.sel = OBJ_LIGHT + (self.state().lights.len() - 1) as u32;
-        }
+        self.fixture_section(ui);
+        self.rig_section(ui);
+        heading(ui, "Fixtures in this scene");
         ui.add_space(4.0);
         let mut select = None;
         let sel = self.sel;

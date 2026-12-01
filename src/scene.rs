@@ -187,8 +187,9 @@ fn hinge_hardware(g: &mut Geo, par: &Piece, pb: V3, prot: f32, ch: &Piece, cb: V
     }
 }
 
-pub fn light_pos(l: &Light, battens: &[Batten], d: &Display) -> V3 {
+pub fn light_pos(l: &Light, battens: &[Batten], rig: &[RigItem], d: &Display) -> V3 {
     match &l.mount {
+        LightMount::Rig { id, along } => crate::rig::mount_point(rig, *id, *along).unwrap_or(v3(0.0, 5.0, 0.0)),
         LightMount::Batten { index, x } => {
             let (h, z) = battens
                 .get(*index)
@@ -854,11 +855,16 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
         }
     }
 
+    // ---------------- Rigging you added ----------------
+    if o.show_rigging || (o.selected & OBJ_MASK) == crate::rig::OBJ_RIG {
+        crate::rig::draw(&mut g, &mut labels, &pr.rig, v, o.selected, o.show_labels, o.plan_view, feet);
+    }
+
     // ---------------- Lights ----------------
     let body_m = g.mat([30, 30, 34], 0.4, 0);
     let mut foh_drawn: Vec<f32> = Vec::new();
     for (li, l) in s.lights.iter().enumerate() {
-        let pos = light_pos(l, &s.battens, d);
+        let pos = light_pos(l, &s.battens, &pr.rig, d);
         if let LightMount::Batten { index, .. } = l.mount {
             if let Some(b) = s.battens.get(index) {
                 if !b.visible {
@@ -866,10 +872,15 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
                 }
             }
         }
+        if let LightMount::Rig { id, .. } = l.mount {
+            if pr.rig.iter().find(|r| r.id == id).map(|r| !r.visible).unwrap_or(false) {
+                continue;
+            }
+        }
         let target = V3::from_arr(l.target);
         let dir = (target - pos).norm();
         let obj = OBJ_LIGHT + li as u32;
-        let lit = l.intensity > 0.01;
+        let lit = l.intensity > 0.01 && l.kind.emits_light();
         let lc = [
             (l.color[0] * 255.0) as u8,
             (l.color[1] * 255.0) as u8,
@@ -880,17 +891,53 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
         } else {
             g.mat([70, 70, 74], 0.6, 0)
         };
-        if !o.plan_view || true {
-            let len = match l.kind {
-                LightKind::Profile => 0.55,
-                LightKind::Flood => 0.3,
-                _ => 0.35,
-            };
-            let rad = match l.kind {
-                LightKind::Flood => 0.2,
-                _ => 0.13,
-            };
-            tube(&mut g, pos - dir * (len * 0.3), pos + dir * (len * 0.7), rad, 8, body_m, obj, Some(lens_m));
+        match l.kind {
+            LightKind::MovingSpot | LightKind::MovingBeam => {
+                // Base, yoke and a head that points at the target.
+                let up = if pos.y > 2.5 { -1.0 } else { 1.0 };
+                let base_c = pos - v3(0.0, up * 0.22, 0.0);
+                world_box(&mut g, base_c - v3(0.2, 0.06, 0.15), base_c + v3(0.2, 0.06, 0.15), body_m, obj);
+                let u = dir.cross(v3(0.0, 1.0, 0.0)).norm();
+                let u = if u.len() < 0.5 { v3(1.0, 0.0, 0.0) } else { u };
+                for sgn in [-1.0f32, 1.0] {
+                    tube(&mut g, base_c + u * (0.17 * sgn), pos + u * (0.17 * sgn), 0.025, 5, body_m, obj, None);
+                }
+                let (len, rad) = if l.kind == LightKind::MovingBeam { (0.32, 0.1) } else { (0.42, 0.14) };
+                tube(&mut g, pos - dir * (len * 0.4), pos + dir * (len * 0.6), rad, 10, body_m, obj, Some(lens_m));
+            }
+            LightKind::LedWash => {
+                tube(&mut g, pos - dir * 0.08, pos + dir * 0.12, 0.18, 12, body_m, obj, Some(lens_m));
+            }
+            LightKind::Hazer => {
+                // A box on the floor (or wherever it is placed) with a nozzle towards the target.
+                let hm = g.mat([44, 46, 52], 0.3, 0);
+                world_box(&mut g, pos - v3(0.25, 0.0, 0.18), pos + v3(0.25, 0.3, 0.18), hm, obj);
+                let flat = v3(dir.x, 0.0, dir.z).norm();
+                let flat = if flat.len() < 0.5 { v3(0.0, 0.0, 1.0) } else { flat };
+                tube(&mut g, pos + v3(0.0, 0.15, 0.0) + flat * 0.18, pos + v3(0.0, 0.15, 0.0) + flat * 0.32, 0.05, 8, hm, obj, None);
+            }
+            LightKind::Speaker => {
+                // A cabinet facing its target.
+                let sm = g.mat([22, 22, 26], 0.2, 0);
+                let grille = g.mat([60, 60, 66], 0.1, F_NO_EDGE);
+                let flat = v3(dir.x, 0.0, dir.z).norm();
+                let ang = if flat.len() < 0.5 { 0.0 } else { flat.x.atan2(flat.z).to_degrees() };
+                add_shape(&mut g, Shape::Box, &|u: V3| pos + v3(u.x * 0.4, (u.y - 0.5) * 0.65, u.z * 0.38).rot_y(ang), sm, obj);
+                let f = pos + v3(0.0, 0.0, 0.2).rot_y(ang);
+                tube(&mut g, f - flat * 0.01, f + flat * 0.01, 0.14, 12, grille, obj, Some(grille));
+            }
+            _ => {
+                let len = match l.kind {
+                    LightKind::Profile => 0.55,
+                    LightKind::Flood => 0.3,
+                    _ => 0.35,
+                };
+                let rad = match l.kind {
+                    LightKind::Flood => 0.2,
+                    _ => 0.13,
+                };
+                tube(&mut g, pos - dir * (len * 0.3), pos + dir * (len * 0.7), rad, 8, body_m, obj, Some(lens_m));
+            }
         }
         if let LightMount::Fixed { pos: fp, position_name } = &l.mount {
             if position_name.contains("house wall") && !o.plan_view {
@@ -942,18 +989,26 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
         if lit {
             let half = (l.beam_deg * 0.5).to_radians();
             let softness = match l.kind {
-                LightKind::Profile => 0.85,
+                LightKind::Profile | LightKind::MovingSpot => 0.85,
+                LightKind::MovingBeam => 0.9,
                 LightKind::Par => 0.6,
+                LightKind::LedWash => 0.45,
                 LightKind::Fresnel => 0.35,
-                LightKind::Flood => 0.3,
+                _ => 0.3,
             };
-            let k = l.intensity * 2.4;
+            let k = l.intensity * if l.kind == LightKind::MovingBeam { 4.0 } else { 2.4 };
+            let bu = dir.cross(if dir.y.abs() < 0.9 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }).norm();
+            let bv = dir.cross(bu).norm();
             g.lights.push(ShadeLight {
                 pos,
                 dir,
                 cos_outer: half.cos(),
                 cos_inner: (half * softness).cos(),
                 color: [l.color[0] * k, l.color[1] * k, l.color[2] * k],
+                gobo: if l.kind.takes_gobo() { l.gobo } else { 0 },
+                bu,
+                bv,
+                tan_half: half.tan().max(1e-3),
             });
             if o.show_beams {
                 // Beam length: to the target, then a bit further.

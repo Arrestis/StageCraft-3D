@@ -55,6 +55,76 @@ pub struct ShadeLight {
     pub cos_outer: f32,
     pub cos_inner: f32,
     pub color: [f32; 3],
+    /// Gobo pattern in the beam (0 = none, see `model::GOBOS`).
+    pub gobo: u8,
+    /// Two directions across the beam, for placing the gobo pattern.
+    pub bu: V3,
+    pub bv: V3,
+    pub tan_half: f32,
+}
+
+/// How much light a gobo lets through at (s, t) across the beam (-1..1 = beam edge).
+pub fn gobo_mask(gobo: u8, s: f32, t: f32) -> f32 {
+    match gobo {
+        1 => {
+            // Leaf breakup: overlapping blobs.
+            let a = (s * 9.0 + (t * 5.0).sin() * 1.6).sin() * (t * 8.0 + (s * 6.0).sin() * 1.4).sin();
+            let b = (s * 17.0 - t * 4.0).sin() * (t * 15.0 + s * 3.0).cos();
+            if a + b * 0.45 > 0.15 {
+                1.0
+            } else {
+                0.08
+            }
+        }
+        2 => {
+            // Window: four panes with a frame.
+            if s.abs() < 0.06 || t.abs() < 0.06 || s.abs() > 0.72 || t.abs() > 0.72 {
+                0.03
+            } else {
+                1.0
+            }
+        }
+        3 => {
+            // Stars: scattered bright points.
+            let cs = 0.16;
+            let (gx, gy) = ((s / cs).floor(), (t / cs).floor());
+            let h = ((gx * 12.9898 + gy * 78.233).sin() * 43758.547).fract().abs();
+            let (ox, oy) = (0.25 + 0.5 * h, 0.25 + 0.5 * (h * 7.13).fract());
+            let dx = s / cs - gx - ox;
+            let dy = t / cs - gy - oy;
+            if dx * dx + dy * dy < 0.045 && h > 0.25 {
+                1.0
+            } else {
+                0.02
+            }
+        }
+        4 => {
+            // Water ripple.
+            let r = (s * s + t * t).sqrt();
+            let a = t.atan2(s);
+            0.25 + 0.75 * (0.5 + 0.5 * (r * 26.0 + (a * 5.0).sin() * 1.5).sin()).powf(2.0)
+        }
+        5 => {
+            // Venetian blinds.
+            if (t * 7.0).rem_euclid(1.0) < 0.55 {
+                1.0
+            } else {
+                0.04
+            }
+        }
+        6 => {
+            // Dots.
+            let cs = 0.22;
+            let dx = (s / cs).rem_euclid(1.0) - 0.5;
+            let dy = (t / cs).rem_euclid(1.0) - 0.5;
+            if dx * dx + dy * dy < 0.09 {
+                1.0
+            } else {
+                0.03
+            }
+        }
+        _ => 1.0,
+    }
 }
 
 #[derive(Default)]
@@ -206,6 +276,8 @@ pub struct Settings {
     pub house_lights: f32,
     pub show_beams: bool,
     pub outlines: bool,
+    /// Haze in the air (0..1): beams show up more strongly.
+    pub haze: f32,
 }
 
 pub struct Frame {
@@ -450,7 +522,7 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
         }
         let bbins = bin(&btris, bands);
         let depth = &fb.depth;
-        let strength = if st.work_mode { 0.05 } else { 0.11 };
+        let strength = if st.work_mode { 0.05 } else { 0.11 } * (1.0 + 2.5 * st.haze);
         fb.accum.par_chunks_mut(w * BAND).enumerate().for_each(|(bi, ach)| {
             for a in ach.iter_mut() {
                 *a = [0.0; 3];
@@ -583,7 +655,11 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
                         if ca <= l.cos_outer {
                             continue;
                         }
-                        let spot = smoothstep(l.cos_outer, l.cos_inner, ca);
+                        let mut spot = smoothstep(l.cos_outer, l.cos_inner, ca);
+                        if l.gobo > 0 {
+                            let k = 1.0 / (ca * l.tan_half);
+                            spot *= gobo_mask(l.gobo, -ld.dot(l.bu) * k, -ld.dot(l.bv) * k);
+                        }
                         let att = 26.0 / (6.0 + d2);
                         let k = ndl * spot * att;
                         let hv = (ld + vdir).norm();

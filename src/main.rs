@@ -18,12 +18,17 @@ mod math;
 mod mesh;
 mod model;
 mod panels;
+mod patch;
 mod raster;
+mod rig;
+mod rigpanel;
 mod sample;
 mod scene;
 mod startup;
 mod style;
+mod venue_lib;
 mod venues;
+mod wizard;
 
 struct Host(app::App);
 

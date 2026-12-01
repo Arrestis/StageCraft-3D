@@ -301,6 +301,19 @@ impl App {
                 }
             }
         });
+        let nr = self.project.rig.len();
+        if nr > 0 {
+            egui::CollapsingHeader::new(format!("Rigging you added ({nr})")).default_open(true).show(ui, |ui| {
+                for (i, r) in self.project.rig.iter_mut().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut r.visible, "");
+                        if ui.selectable_label(sel == crate::rig::OBJ_RIG + i as u32, format!("{} {}", r.kind.icon(), r.name)).clicked() {
+                            pick = Some(crate::rig::OBJ_RIG + i as u32);
+                        }
+                    });
+                }
+            });
+        }
         let v = self.project.venue.clone();
         egui::CollapsingHeader::new("Stage machinery").default_open(true).show(ui, |ui| {
             if v.has_revolve && ui.selectable_label(sel == OBJ_REVOLVE, "⟳ Revolve").clicked() {
@@ -331,6 +344,8 @@ impl App {
             self.batten_inspector(ui, idx);
         } else if kind == OBJ_LIGHT && idx < self.state().lights.len() {
             self.light_inspector(ui, idx);
+        } else if kind == crate::rig::OBJ_RIG && idx < self.project.rig.len() {
+            self.rig_inspector(ui, idx, now);
         } else if kind == OBJ_REVOLVE {
             heading(ui, "⟳ Revolve");
             let s = self.state_mut();
@@ -811,6 +826,7 @@ impl App {
                     ui.label(format!("Hung on: {n}"));
                     len_edit(ui, "Position along bar", x, feet, -20.0, 20.0);
                 }
+                LightMount::Rig { .. } => {}
                 LightMount::Fixed { pos, position_name } => {
                     ui.label(format!("Position: {position_name}"));
                     len_edit(ui, "Across", &mut pos[0], feet, -30.0, 30.0);
@@ -853,6 +869,9 @@ impl App {
                 }
             });
         }
+        if !remove {
+            self.light_patch_section(ui, idx);
+        }
         if aim {
             self.aim_mode = true;
         }
@@ -862,8 +881,13 @@ impl App {
             match &mut l.mount {
                 LightMount::Batten { x, .. } => *x += 0.6,
                 LightMount::Fixed { pos, .. } => pos[0] += 0.6,
+                LightMount::Rig { along, .. } => *along += 0.5,
             }
-            self.state_mut().lights.push(l);
+            l.dmx = Dmx::default();
+            for sc in self.project.scenes.iter_mut() {
+                sc.state.lights.push(l.clone());
+                crate::patch::auto_patch(&mut sc.state.lights);
+            }
             self.sel = OBJ_LIGHT + (self.state().lights.len() - 1) as u32;
         }
         if remove {

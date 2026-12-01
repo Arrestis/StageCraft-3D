@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.6.0 – expandable venues, rigging and fixtures
+
+- **Add new theatre**: a four-step wizard (name and starting point, stage, flying and machinery,
+  auditorium). Start from any preset or the Custom Stage, type the measurements in, or paste a
+  technical specification and press *Read measurements*: the app finds opening width / height,
+  stage depth, wings, apron, grid height, fly lines, seats, rake, pit and revolve sizes (metres,
+  millimetres or feet). *Look up online* opens a web search for the venue's specs in your
+  browser; nothing else needs the internet.
+- **My venues**: theatres you add or save are kept on this computer (in the Stagecraft 3D
+  settings folder) and listed in the Venue tab. *Save this venue* keeps either its dimensions
+  or the whole rig (fly lines, lights, your rigging and the patch). Venues import and export as
+  `.venue.json` files to share with other venues or companies.
+- **Add rigging** (Lights tab): FOH bars, LX bars, truss spans, side booms, floor stands, truss
+  towers, motorised winches and masking legs and borders. Drag them in the view (Shift-drag to
+  trim), nudge with the arrow keys and Page Up / Down, turn with Q / E or the Inspector, set
+  their length, height, drop and colour, duplicate (with their fixtures) or delete them.
+  A winch can carry a bar or truss: run it up and down to fly the truss in and out.
+- **Fixture library**: profile / ellipsoidal, Fresnel, PAR, cyc flood, LED wash, moving head
+  spot, moving head beam, haze machine and PA speaker. Add one to any bar, boom, truss, tower,
+  fly bar, the floor or FOH, or re-hang it later. Each has a DMX channel, universe and address
+  (with its channel footprint), a gel from the Lee range, a gobo for profiles and movers
+  (leaf breakup, window, stars, ripple, blinds, dots – projected in the preview), and focus notes.
+  A running hazer makes beams show up more strongly in Cue Lighting.
+- **Patch tab**: every fixture's channel, universe and address in one list, with clashes flagged,
+  *Patch new fixtures*, *Re-patch everything*, and CSV export / import (Channel, Universe,
+  Address, Footprint, Type, Label, Position, Gel, Gobo, ...) for ETC Eos, ChamSys MagicQ, QLC+
+  or paperwork. Patch details stay the same in every scene; levels and colours stay per scene.
+- Projects now save as `.stagecraft` files (the same JSON inside; `.json` files still open).
+
 ## v0.5.0 – adjustable pieces, hinged flats, start-up screen
 
 - Every library piece now has its own settings in the Inspector instead of one overall stretch:

@@ -96,6 +96,7 @@ pub enum LeftTab {
     Venue,
     Library,
     Lighting,
+    Patch,
     Scenes,
 }
 
@@ -112,6 +113,7 @@ enum Drag {
     Piece { idx: usize, offset: V3, plane_y: f32, vertical: bool, start_elev: f32 },
     Batten { idx: usize },
     LightAim { idx: usize },
+    Rig { idx: usize, offset: V3, plane_y: f32, vertical: bool },
     Revolve,
     Pit,
     Lift,
@@ -179,6 +181,10 @@ pub struct App {
     pub own_picture: Option<(String, Option<egui::TextureHandle>)>,
     /// Making test pictures (`--screenshot`): don't read or write this computer's settings.
     pub test_mode: bool,
+    /// Venues you added, kept on this computer.
+    pub my_venues: Vec<crate::venue_lib::VenueFile>,
+    /// The Add New Theatre wizard, while it is open.
+    pub wizard: Option<crate::wizard::Wizard>,
 }
 
 fn load_logo(ctx: &egui::Context) -> Option<egui::TextureHandle> {
@@ -255,6 +261,8 @@ impl App {
             big_logo: None,
             own_picture: None,
             test_mode,
+            my_venues: if test_mode { Vec::new() } else { crate::venue_lib::load_all() },
+            wizard: None,
         };
         app.snap_display();
         app.apply_cam_preset(CamPreset::Overview, false, 1.6);
@@ -284,6 +292,7 @@ impl App {
                             "piece" => OBJ_PIECE + i,
                             "batten" => OBJ_BATTEN + i,
                             "light" => OBJ_LIGHT + i,
+                            "rig" => crate::rig::OBJ_RIG + i,
                             "revolve" => OBJ_REVOLVE,
                             "pit" => OBJ_PIT,
                             _ => 0,
@@ -293,6 +302,7 @@ impl App {
                         app.tab = match val {
                             "venue" => LeftTab::Venue,
                             "lights" => LeftTab::Lighting,
+                            "patch" => LeftTab::Patch,
                             "scenes" => LeftTab::Scenes,
                             _ => LeftTab::Library,
                         }
@@ -331,6 +341,9 @@ impl App {
                         app.prefs.use_own_picture = true;
                     }
                     "about" => app.show_about = true,
+                    "wizard" => app.wizard = Some(crate::wizard::Wizard::new(&app.project.venue, val.parse().unwrap_or(1))),
+                    // A truss on a winch, a boom and a tower, with movers, an LED wash, a hazer and a gobo.
+                    "demorig" => app.demo_rig(),
                     "startup" => app.show_startup_win = true,
                     "open" => {
                         let i = (app.sel & !OBJ_MASK) as usize;
@@ -551,10 +564,13 @@ impl App {
             self.state_mut().pieces.remove(idx);
             self.sel = 0;
         } else if kind == OBJ_LIGHT && idx < self.state().lights.len() {
-            self.state_mut().lights.remove(idx);
+            self.remove_light(idx);
             self.sel = 0;
         } else if kind == OBJ_BATTEN && idx < self.state().battens.len() {
             self.remove_batten(idx);
+            self.sel = 0;
+        } else if kind == crate::rig::OBJ_RIG && idx < self.project.rig.len() {
+            self.remove_rig(idx);
             self.sel = 0;
         }
     }
@@ -668,6 +684,7 @@ impl App {
         self.builder_window(&ctx, now);
         self.startup_window(&ctx, now);
         self.about_window(&ctx);
+        self.wizard_window(&ctx, now);
 
         // Toast.
         if let Some((msg, until)) = self.toast.clone() {
@@ -762,8 +779,8 @@ impl App {
 
     pub fn save_json(&mut self, now: f64) {
         if let Some(path) = rfd::FileDialog::new()
-            .add_filter("Stagecraft project", &["json"])
-            .set_file_name(format!("{}.json", self.project.name.replace(['/', '\\', ':'], "-")))
+            .add_filter("Stagecraft project", &["stagecraft", "json"])
+            .set_file_name(format!("{}.stagecraft", self.project.name.replace(['/', '\\', ':'], "-")))
             .save_file()
         {
             match serde_json::to_string_pretty(&self.project) {
@@ -777,7 +794,7 @@ impl App {
     }
 
     pub fn open_json(&mut self, now: f64) {
-        if let Some(path) = rfd::FileDialog::new().add_filter("Stagecraft project", &["json"]).pick_file() {
+        if let Some(path) = rfd::FileDialog::new().add_filter("Stagecraft project", &["stagecraft", "json"]).pick_file() {
             match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Project>(&t).map_err(|e| e.to_string())) {
                 Ok(mut p) => {
                     if p.scenes.is_empty() {
@@ -796,12 +813,21 @@ impl App {
     }
 
     pub fn set_venue(&mut self, v: Venue, now: f64) {
+        // Rebuilding the same venue keeps the rigging you added and the fixtures on it;
+        // a different venue starts with its own house rig.
+        let same = venues::base_key(&self.project.venue).trim_end_matches("_edited") == venues::base_key(&v).trim_end_matches("_edited");
+        if !same {
+            self.project.rig.clear();
+        }
         self.project.venue = v;
         let venue = self.project.venue.clone();
         for sc in self.project.scenes.iter_mut() {
             let fresh = venues::fresh_state(&venue);
             sc.state.battens = fresh.battens;
+            let kept: Vec<Light> = if same { sc.state.lights.iter().filter(|l| matches!(l.mount, LightMount::Rig { .. })).cloned().collect() } else { Vec::new() };
             sc.state.lights = fresh.lights;
+            sc.state.lights.extend(kept);
+            crate::patch::auto_patch(&mut sc.state.lights);
             sc.state.pit_lift = fresh.pit_lift;
             sc.state.stage_lift = 0.0;
             for p in sc.state.pieces.iter_mut() {
@@ -927,6 +953,53 @@ impl App {
                 self.duplicate_piece(idx);
                 self.notify("Duplicated", now);
             }
+        } else if kind == crate::rig::OBJ_RIG && idx < self.project.rig.len() {
+            let (mut dx, mut dz, mut dy, mut dr) = (0.0, 0.0, 0.0, 0.0);
+            if left {
+                dx -= step;
+            }
+            if right {
+                dx += step;
+            }
+            if up {
+                dz -= step;
+            }
+            if down {
+                dz += step;
+            }
+            if pgup {
+                dy += step;
+            }
+            if pgdn {
+                dy -= step;
+            }
+            if q {
+                dr += rstep;
+            }
+            if e {
+                dr -= rstep;
+            }
+            if dx != 0.0 || dz != 0.0 {
+                let p = self.project.rig[idx].pos;
+                self.move_rig(idx, p[0] + dx, p[2] + dz);
+            }
+            let id = self.project.rig[idx].id;
+            if dy != 0.0 {
+                if let Some(w) = crate::rig::carried_by(&self.project.rig, id) {
+                    self.project.rig[w].drop = (self.project.rig[w].drop - dy).max(0.0);
+                } else {
+                    self.project.rig[idx].pos[1] += dy;
+                }
+            }
+            if dr != 0.0 {
+                self.project.rig[idx].rot = deg_wrap(self.project.rig[idx].rot + dr);
+            }
+            if del {
+                self.delete_selected();
+            } else if dup {
+                self.duplicate_rig(idx);
+                self.notify("Duplicated", now);
+            }
         } else if del && self.sel != 0 {
             self.delete_selected();
         }
@@ -951,6 +1024,10 @@ impl App {
         } else if kind == OBJ_LIGHT {
             if let Some(l) = self.state().lights.get(idx) {
                 target = Some(V3::from_arr(l.target));
+            }
+        } else if kind == crate::rig::OBJ_RIG {
+            if let Some(r) = self.project.rig.get(idx) {
+                target = Some(V3::from_arr(r.pos) + if r.kind.is_upright() { v3(0.0, r.length * 0.5, 0.0) } else { V3::ZERO });
             }
         }
         if let Some(t) = target {
@@ -1040,6 +1117,17 @@ impl App {
             } else if kind == OBJ_LIGHT {
                 self.sel = picked;
                 Drag::LightAim { idx }
+            } else if kind == crate::rig::OBJ_RIG && idx < self.project.rig.len() {
+                self.sel = picked;
+                let base = V3::from_arr(self.project.rig[idx].pos);
+                let mut offset = V3::ZERO;
+                if let Some(cm) = &self.last_cm {
+                    let (o, d) = ray_at(cm, pos);
+                    if let Some(h) = hit_plane(o, d, base.y) {
+                        offset = base - h;
+                    }
+                }
+                Drag::Rig { idx, offset, plane_y: base.y, vertical: shift }
             } else if kind == OBJ_REVOLVE {
                 self.sel = picked;
                 Drag::Revolve
@@ -1127,6 +1215,28 @@ impl App {
                     }
                     self.drag = Some(Drag::LightAim { idx });
                 }
+                Some(Drag::Rig { idx, offset, plane_y, vertical }) => {
+                    let carried = crate::rig::carried_by(&self.project.rig, self.project.rig.get(idx).map(|r| r.id).unwrap_or(0));
+                    if vertical {
+                        // Shift-drag: trim (height). A bar on a winch is trimmed by its winch.
+                        let dy = -delta.y * 0.01;
+                        if let Some(w) = carried {
+                            let r = &mut self.project.rig[w];
+                            r.drop = (r.drop - dy).clamp(0.0, 40.0);
+                        } else if let Some(r) = self.project.rig.get_mut(idx) {
+                            let lo = if r.kind.is_upright() || r.kind == RigKind::MaskingLeg { -3.0 } else { 0.3 };
+                            r.pos[1] = (r.pos[1] + dy).clamp(lo, 40.0);
+                        }
+                    } else if let Some(cm) = &self.last_cm {
+                        let (o, d) = ray_at(cm, pos);
+                        if let Some(h) = hit_plane(o, d, plane_y) {
+                            let x = self.snapv(h.x + offset.x);
+                            let z = self.snapv(h.z + offset.z);
+                            self.move_rig(idx, x, z);
+                        }
+                    }
+                    self.drag = Some(Drag::Rig { idx, offset, plane_y, vertical });
+                }
                 Some(Drag::Revolve) => {
                     let s = self.state_mut();
                     s.revolve_angle += delta.x * 0.4;
@@ -1193,8 +1303,9 @@ impl App {
         }
 
         // ---- render ----
-        // Hinged flats follow anything just moved.
+        // Hinged flats follow anything just moved; bars follow their winches.
         crate::joins::apply(self.state_mut());
+        crate::rig::apply(&mut self.project.rig);
         let mut opts = BuildOpts {
             show_beams: self.show_beams,
             plan_view: self.orbit.ortho,
@@ -1225,6 +1336,7 @@ impl App {
             house_lights: if self.work_mode { 1.0 } else { self.state().house_lights },
             show_beams: self.show_beams,
             outlines: true,
+            haze: self.haze_level(),
         };
         let cam = self.orbit.cam();
         let t0 = std::time::Instant::now();
