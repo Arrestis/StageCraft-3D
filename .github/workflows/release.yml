@@ -1,0 +1,146 @@
+# Tag a version = a GitHub release.
+#
+#   git tag -a v0.8.0 -m "Stagecraft 3D v0.8.0"
+#   git push origin v0.8.0
+#
+# (or Actions › Release from tag › Run workflow, and type the tag). This runs every test
+# (including the show-control state machine), builds Windows (x64), Linux (x86_64) and the
+# universal Mac app, makes the PDF manual, and creates the release – or, if the release
+# already exists (for example published from the releases/ folder by publish-release.yml),
+# adds only the files it doesn't have yet.
+name: Release from tag
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (for example v0.8.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
+            libxrandr-dev libxi-dev libgl1-mesa-dev
+      - name: Show-control engine tests
+        run: cargo test -p stagecraft-showcontrol
+      - name: All tests
+        run: cargo test --workspace
+      - name: Version matches the tag
+        run: |
+          v=$(grep -m1 -E '^version[[:space:]]*=' Cargo.toml | cut -d'"' -f2)
+          [ "v$v" = "$TAG" ] || { echo "Cargo.toml says $v but the tag is $TAG – run scripts/bump-version first"; exit 1; }
+
+  release:
+    name: Create or find the release
+    needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: PDF manual
+        run: cargo run -p stagecraft-manual --release
+      - name: Create the release if it doesn't exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${TAG#v}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists – files will be added to it"
+          else
+            # Notes: this version's CHANGELOG section.
+            awk -v h="## $TAG" 'index($0, h) == 1 { on = 1; next } on && /^## v/ { exit } on { print }' CHANGELOG.md > notes.md
+            [ -s notes.md ] || echo "Stagecraft 3D $TAG" > notes.md
+            gh release create "$TAG" --verify-tag --title "Stagecraft 3D $TAG" --notes-file notes.md
+          fi
+          cp docs/Stagecraft-3D-Manual.pdf "Stagecraft3D-$v-Manual.pdf"
+          gh release view "$TAG" --json assets -q '.assets[].name' | grep -qx "Stagecraft3D-$v-Manual.pdf" \
+            || gh release upload "$TAG" "Stagecraft3D-$v-Manual.pdf"
+
+  windows:
+    name: Windows x64
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --release
+      - name: Package and upload what's missing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${TAG#v}"
+          mkdir -p out/portable
+          cp target/release/stagecraft_3d.exe "out/Stagecraft3D-$v-windows-x64.exe"
+          cp target/release/stagecraft_3d.exe out/portable/Stagecraft3D.exe
+          cp README.md LICENSE out/portable/
+          (cd out/portable && 7z a -tzip "../Stagecraft3D-$v-windows-x64-portable.zip" . >/dev/null)
+          have=$(gh release view "$TAG" --json assets -q '.assets[].name')
+          for f in "out/Stagecraft3D-$v-windows-x64.exe" "out/Stagecraft3D-$v-windows-x64-portable.zip"; do
+            n=$(basename "$f")
+            if grep -qx "$n" <<<"$have"; then echo "$n is already there"; else gh release upload "$TAG" "$f"; fi
+          done
+
+  linux:
+    name: Linux x86_64
+    needs: release
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
+            libxrandr-dev libxi-dev libgl1-mesa-dev
+      - name: Build
+        run: cargo build --release
+      - name: Package and upload what's missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${TAG#v}"
+          d="Stagecraft3D-$v-linux-x86_64"
+          mkdir -p "$d"
+          cp target/release/stagecraft_3d "$d/stagecraft-3d"
+          cp README.md LICENSE packaging/linux/stagecraft-3d.desktop "$d/"
+          tar czf "$d.tar.gz" "$d"
+          if gh release view "$TAG" --json assets -q '.assets[].name' | grep -qx "$d.tar.gz"; then
+            echo "$d.tar.gz is already there"
+          else
+            gh release upload "$TAG" "$d.tar.gz"
+          fi
+
+  macos:
+    name: Mac (universal)
+    needs: release
+    uses: ./.github/workflows/macos.yml
+    with:
+      tag: ${{ github.event.inputs.tag || github.ref_name }}

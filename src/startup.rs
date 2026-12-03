@@ -30,11 +30,13 @@ pub struct Prefs {
     pub use_own_picture: bool,
     /// Your picture, copied into the settings folder.
     pub picture: String,
+    /// Light theme instead of dark.
+    pub light_mode: bool,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { company: String::new(), show_splash: true, splash_secs: 4.0, use_own_picture: false, picture: String::new() }
+        Prefs { company: String::new(), show_splash: true, splash_secs: 4.0, use_own_picture: false, picture: String::new(), light_mode: false }
     }
 }
 
@@ -135,7 +137,7 @@ fn centred(p: &egui::Painter, x: f32, y: f32, g: std::sync::Arc<egui::Galley>) -
 }
 
 impl App {
-    fn save_prefs(&mut self, now: f64) {
+    pub fn save_prefs(&mut self, now: f64) {
         if self.test_mode {
             return;
         }

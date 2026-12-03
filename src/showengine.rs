@@ -1,21 +1,24 @@
 // Copyright (C) 2026 Doug Rumble
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Runs the show every frame: fires cues, plays their actions, follows chains, glides stage
-//! moves and lighting crossfades, and answers OSC, MIDI / MSC and DMX coming in.
+//! The host side of show control: each frame it feeds the cue engine (the separate
+//! `stagecraft-showcontrol` crate) with time, OSC, MIDI and keyboard commands, then carries
+//! out the engine's effects with Stagecraft's own drivers – the sound mixer, stage moves,
+//! lighting crossfades and OSC out – and reports back when sounds end.
 
 use crate::app::*;
 use crate::audio::{PlayOpts, Source};
 use crate::model::*;
 use crate::osc::{OscArg, OscMsg};
 use crate::show::*;
+use stagecraft_showcontrol::command::HostRequest;
 use std::path::PathBuf;
 
 impl App {
     // ------------------------------------------------------------------ audio files
 
     /// Where a cue's sound comes from, and the key it is decoded under.
-    pub fn audio_source(&self, cue_id: u32, a: &AudioCue) -> Option<(String, Source)> {
+    pub fn audio_source(&self, cue_id: CueId, a: &AudioParams) -> Option<(String, Source)> {
         if let Some(e) = &a.embedded {
             let ext = PathBuf::from(&a.file).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
             return Some((format!("embedded:{cue_id}:{}", e.len()), Source::Bytes(crate::audio::b64_decode(e), ext)));
@@ -23,27 +26,28 @@ impl App {
         if a.file.is_empty() {
             return None;
         }
-        let p = PathBuf::from(&a.file);
-        let found = if p.exists() {
-            p
-        } else {
-            // Sound files that travel with the project sit next to it.
-            let name = p.file_name().map(|n| n.to_owned()).unwrap_or_default();
-            self.project_dir.as_ref().map(|d| d.join(&name)).filter(|q| q.exists()).unwrap_or(p)
-        };
-        Some((found.to_string_lossy().to_string(), Source::File(found)))
+        Some((self.find_sound(&a.file).to_string_lossy().to_string(), Source::File(self.find_sound(&a.file))))
+    }
+
+    /// A sound file's path, or the same name next to the project file.
+    fn find_sound(&self, file: &str) -> PathBuf {
+        let p = PathBuf::from(file);
+        if p.exists() {
+            return p;
+        }
+        let name = p.file_name().map(|n| n.to_owned()).unwrap_or_default();
+        self.project_dir.as_ref().map(|d| d.join(&name)).filter(|q| q.exists()).unwrap_or(p)
     }
 
     /// Start decoding every audio cue's sound so GO is instant.
     pub fn preload_audio(&mut self) {
         let srcs: Vec<(String, Source)> = self
             .project
-            .show
-            .cues
-            .iter()
-            .chain(self.project.show.cart.iter())
-            .filter_map(|c| match &c.kind {
-                CueKind::Audio(a) => self.audio_source(c.id, a),
+            .workspace
+            .all_cues()
+            .into_iter()
+            .filter_map(|c| match &c.action {
+                CueAction::Audio(a) => self.audio_source(c.id, a),
                 _ => None,
             })
             .collect();
@@ -56,58 +60,30 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------------ transport
+    // ------------------------------------------------------------------ commands
 
-    /// GO: fire the cue at the playhead and move the playhead on.
-    pub fn go(&mut self, now: f64) {
-        let cues = &self.project.show.cues;
-        let i = self.show_rt.playhead;
-        if i >= cues.len() {
-            self.notify("End of the cue list – click a cue to set the playhead", now);
-            return;
-        }
-        let id = cues[i].id;
-        self.show_rt.playhead = next_playhead(cues, i);
-        if self.show_rt.paused {
-            self.pause(false);
-        }
-        self.fire(id, false, now);
+    /// Send a command to the cue engine.
+    pub fn cmd(&mut self, c: Command) {
+        let ws = &self.project.workspace;
+        self.show_rt.engine.command(ws, c);
     }
 
-    /// Fire a cue (from the list or the cart). `chained` = fired by another cue.
-    pub fn fire(&mut self, id: u32, chained: bool, now: f64) {
-        let Some(c) = self.project.show.find(id).cloned() else { return };
-        if let CueKind::Audio(a) = &c.kind {
-            if let Some((k, s)) = self.audio_source(id, a) {
-                self.show_rt.audio.get_or_insert_with(Default::default).load(&k, s);
-            }
-        }
-        self.show_rt.active.push(Active { cue: id, t: 0.0, started: false, finished: false, followed: false, voice: None, length: Some(c.duration), chained });
-        let what = format!("GO {} {} {}", c.number, c.kind.icon(), c.name);
-        self.show_rt.note(what.clone());
-        let _ = now;
+    /// GO on the active cue list.
+    pub fn go(&mut self) {
+        let list = self.show_rt.active_list.min(self.project.workspace.lists.len().saturating_sub(1));
+        self.cmd(Command::Go { list });
     }
 
-    pub fn pause(&mut self, p: bool) {
-        self.show_rt.paused = p;
-        if let Some(a) = &self.show_rt.audio {
-            a.mixer.lock().unwrap().pause_all(p);
-        }
-    }
-
-    /// Esc: fade every sound out over a second and stop all running cues and moves.
     pub fn panic(&mut self, now: f64) {
+        self.cmd(Command::Panic);
+        // Sounds that belong to no cue (test tones) go too.
         if let Some(a) = &self.show_rt.audio {
-            let mut m = a.mixer.lock().unwrap();
-            m.pause_all(false);
-            m.fade(None, 0.0, None, 1.0, Curve::Linear, true);
+            let d = self.project.workspace.settings.panic_duration;
+            a.mixer.lock().unwrap().fade(None, 0.0, None, d.max(0.05), Curve::Linear, true);
         }
-        self.show_rt.active.clear();
         self.show_rt.moves.clear();
         self.show_rt.light_fade = None;
-        self.show_rt.paused = false;
-        self.show_rt.note("PANIC – everything faded and stopped");
-        self.notify("Panic: all sound faded out, all cues stopped", now);
+        self.notify("Panic: everything fading out (Esc again = stop now)", now);
     }
 
     /// A new project: stop everything and start the show from the top.
@@ -115,11 +91,15 @@ impl App {
         if let Some(a) = &self.show_rt.audio {
             a.mixer.lock().unwrap().stop(None);
         }
-        self.show_rt.active.clear();
+        let ws = &self.project.workspace;
+        self.show_rt.engine = Engine::default();
+        self.show_rt.engine.rewind(ws);
+        self.show_rt.voices.clear();
+        self.show_rt.pending.clear();
         self.reset_stage();
-        self.show_rt.playhead = 0;
         self.show_rt.sel = None;
-        self.show_rt.paused = false;
+        self.show_rt.container = Container::List(0);
+        self.show_rt.active_list = 0;
         self.project_dir = None;
     }
 
@@ -137,7 +117,9 @@ impl App {
         current_levels(lights, &self.show_rt.lights).into_iter().zip(lights.iter()).map(|((i, c), l)| LightLevel { name: l.name.clone(), intensity: i, color: c }).collect()
     }
 
-    /// The value on stage right now of something a scenic cue moves.
+    // ------------------------------------------------------------------ stage moves
+
+    /// The value on stage right now of something a stage cue moves.
     pub fn stage_value(&self, w: MoveTarget) -> f32 {
         match w {
             MoveTarget::BattenHeight(i) => self.disp.batten_h.get(i).copied().unwrap_or(0.0),
@@ -155,11 +137,11 @@ impl App {
         h.batten_h.resize(n, None);
         h.batten_open.resize(n, None);
         match w {
-            MoveTarget::BattenHeight(i) if i < n => {
+            MoveTarget::BattenHeight(i) if i < n && i < self.disp.batten_h.len() => {
                 h.batten_h[i] = Some(v);
                 self.disp.batten_h[i] = v;
             }
-            MoveTarget::BattenOpen(i) if i < n => {
+            MoveTarget::BattenOpen(i) if i < n && i < self.disp.batten_open.len() => {
                 h.batten_open[i] = Some(v);
                 self.disp.batten_open[i] = v;
             }
@@ -184,217 +166,298 @@ impl App {
         }
     }
 
-    /// Glide something on stage to a value over `secs`.
-    pub fn move_stage(&mut self, what: MoveTarget, to: f32, secs: f32) {
+    /// Glide something on stage to a value over `secs` (started `t0` seconds in).
+    pub fn move_stage(&mut self, what: MoveTarget, to: f32, secs: f32, inst: u64, t0: f32) {
         let from = self.stage_value(what);
         self.show_rt.moves.retain(|m| m.what != what);
-        if secs <= 0.0 {
+        if secs <= t0 {
             self.set_stage_value(what, to);
         } else {
-            self.show_rt.moves.push(LiveMove { what, from, to, t: 0.0, dur: secs });
+            self.show_rt.moves.push(LiveMove { what, from, to, t: t0, dur: secs, inst, paused: false });
         }
-    }
-
-    // ------------------------------------------------------------------ actions
-
-    /// Start a cue's action. Returns false to try again next frame (sound still loading).
-    fn start_action(&mut self, c: &Cue, ai: usize, now: f64) -> bool {
-        match &c.kind {
-            CueKind::Audio(a) => {
-                let Some((key, _)) = self.audio_source(c.id, a) else {
-                    self.show_rt.note(format!("Cue {}: no sound file chosen", c.number));
-                    self.show_rt.active[ai].length = Some(0.0);
-                    return true;
-                };
-                let s = self.project.show.settings.clone();
-                let au = self.show_rt.audio.get_or_insert_with(Default::default);
-                match au.clip(&key) {
-                    None => return false,
-                    Some(Err(e)) => {
-                        self.show_rt.note(format!("Cue {}: {e}", c.number));
-                        self.show_rt.active[ai].length = Some(0.0);
-                    }
-                    Some(Ok(clip)) => {
-                        au.start(&s.foh_device, &s.monitor_device);
-                        let err = au.error.clone();
-                        let o = PlayOpts { gain: db_to_gain(a.volume_db), pan: a.pan, route: a.route, start: a.start, end: a.end, looped: a.looped, fade_in: a.fade_in, fade_out: a.fade_out, curve: a.curve };
-                        let v = au.mixer.lock().unwrap().play(c.id, clip.clone(), &o);
-                        if let Some(e) = err {
-                            self.show_rt.note(e);
-                        }
-                        let len = if a.end > a.start { a.end - a.start } else { clip.secs - a.start.min(clip.secs) };
-                        let act = &mut self.show_rt.active[ai];
-                        act.voice = Some(v);
-                        act.length = if a.looped { None } else { Some(len.max(0.0)) };
-                    }
-                }
-            }
-            CueKind::Fade { target, volume_db, rate, stop } => {
-                if let Some(au) = &self.show_rt.audio {
-                    let t = if *target == 0 { None } else { Some(*target) };
-                    au.mixer.lock().unwrap().fade(t, db_to_gain(*volume_db), *rate, c.duration, Curve::SCurve, *stop);
-                }
-            }
-            CueKind::Scenic { scene, moves } => {
-                if let Some(i) = scene {
-                    if *i < self.project.scenes.len() {
-                        self.reset_stage();
-                        let anim = self.animate;
-                        self.animate = true;
-                        self.go_to_scene(*i);
-                        self.animate = anim;
-                    }
-                }
-                for m in moves {
-                    self.move_stage(m.what, m.value, c.duration);
-                }
-            }
-            CueKind::Lighting { look } => {
-                let lights = self.state().lights.clone();
-                let from = current_levels(&lights, &self.show_rt.lights);
-                let to = look_for_rig(look, &lights, &from);
-                if c.duration <= 0.0 {
-                    self.show_rt.lights = Some(to);
-                    self.show_rt.light_fade = None;
-                } else {
-                    self.show_rt.light_fade = Some(LightFade { from, to, t: 0.0, dur: c.duration });
-                }
-                self.work_mode = false;
-            }
-            CueKind::Group { children } => {
-                for ch in children.clone() {
-                    self.fire(ch, true, now);
-                }
-            }
-            CueKind::Stop { target } => {
-                if *target == 0 {
-                    let me = c.id;
-                    if let Some(au) = &self.show_rt.audio {
-                        au.mixer.lock().unwrap().fade(None, 0.0, None, c.duration.max(0.3), Curve::Linear, true);
-                    }
-                    self.show_rt.active.retain(|a| a.cue == me);
-                    self.show_rt.moves.clear();
-                    self.show_rt.light_fade = None;
-                    return true;
-                }
-                let t = *target;
-                if let Some(au) = &self.show_rt.audio {
-                    au.mixer.lock().unwrap().fade(Some(t), 0.0, None, c.duration.max(0.1), Curve::Linear, true);
-                }
-                self.show_rt.active.retain(|a| a.cue != t);
-            }
-            CueKind::Network { host, port, address, args } => {
-                let m = OscMsg::new(address, crate::osc::parse_args(args));
-                let txt = format!("→ {host}:{port} {}", m.text());
-                match self.show_rt.net.send_osc(host, *port, &m) {
-                    Ok(_) => self.show_rt.net.logline(now, "OUT", txt),
-                    Err(e) => {
-                        self.show_rt.net.logline(now, "OUT", format!("{txt}  FAILED: {e}"));
-                        self.show_rt.note(format!("Cue {}: couldn't send ({e})", c.number));
-                    }
-                }
-            }
-        }
-        true
     }
 
     // ------------------------------------------------------------------ every frame
 
     pub fn show_frame(&mut self, ctx: &egui::Context, dt: f32, now: f64) {
         self.net_poll(now);
-        if !self.show_rt.paused {
-            self.tick_cues(dt, now);
+        // OSC bridge (QLab-style): commands, queries, edits.
+        if !self.test_mode {
+            let s = self.project.workspace.settings.osc.clone();
+            self.show_rt.bridge.apply(&s);
+        }
+        let list = self.show_rt.active_list;
+        let show_mode = self.show_rt.show_mode;
+        let (host, _edited) = {
+            let rt = &mut self.show_rt;
+            rt.bridge.process(&mut self.project.workspace, &mut rt.engine, show_mode, list)
+        };
+        for h in host {
+            self.host_request(h, now);
+        }
+        if now - self.show_rt.last_check > 0.5 {
+            self.show_rt.last_check = now;
+            self.check_cues();
+        }
+        self.show_rt.engine.sync(&self.project.workspace);
+        self.show_rt.engine.tick(&self.project.workspace, dt as f64);
+        self.run_effects(now);
+        self.retry_pending();
+        // Sounds that played out finish their cue.
+        let done: Vec<u64> = match &self.show_rt.audio {
+            Some(a) => {
+                let m = a.mixer.lock().unwrap();
+                self.show_rt.voices.iter().filter(|(_, v)| !m.is_playing(**v)).map(|(i, _)| *i).collect()
+            }
+            None => Vec::new(),
+        };
+        for inst in done {
+            self.show_rt.voices.remove(&inst);
+            self.show_rt.engine.action_finished(inst);
+        }
+        let events = self.show_rt.engine.drain_events();
+        for e in &events {
+            match e {
+                Event::DoubleGoBlocked => self.notify("GO ignored (double-GO protection)", now),
+                Event::Warning(w) => self.notify(w.clone(), now),
+                Event::Skipped { cue, reason } => {
+                    let n = self.project.workspace.find(*cue).map(|c| c.label()).unwrap_or_default();
+                    self.show_rt.note(format!("Skipped {n}: {reason}"));
+                }
+                Event::Started { cue } => {
+                    let n = self.project.workspace.find(*cue).map(|c| c.label()).unwrap_or_default();
+                    self.show_rt.note(format!("GO {n}"));
+                }
+                _ => {}
+            }
+        }
+        let ups = stagecraft_showcontrol::command::updates(&self.project.workspace, &events);
+        if self.project.workspace.settings.overrides.osc_out {
+            self.show_rt.bridge.broadcast(&ups);
+        }
+        let paused_all = !self.show_rt.engine.active().is_empty() && self.show_rt.engine.active().iter().all(|i| i.state == CueState::Paused);
+        if !paused_all {
             self.tick_moves(dt);
         }
-        if self.show_rt.is_running() || self.show_rt.net.listening() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        if let Some(a) = &self.show_rt.audio {
+            a.mixer.lock().unwrap().master = if self.project.workspace.settings.overrides.audio_out { self.show_rt.sound_master } else { 0.0 };
         }
-        let playing = self.show_rt.audio.as_ref().map(|a| !a.mixer.lock().unwrap().voices.is_empty()).unwrap_or(false);
-        if playing {
-            ctx.request_repaint_after(std::time::Duration::from_millis(60));
+        if self.show_rt.is_running() || self.show_rt.net.listening() || self.show_rt.bridge.running() || self.show_rt.live.open {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
     }
 
-    fn tick_cues(&mut self, dt: f32, now: f64) {
-        let mut i = 0;
-        while i < self.show_rt.active.len() {
-            let a = self.show_rt.active[i].clone();
-            let Some(c) = self.project.show.find(a.cue).cloned() else {
-                self.show_rt.active.remove(i);
-                continue;
-            };
-            let t = a.t + dt;
-            self.show_rt.active[i].t = t;
-            if !a.started && t >= c.pre_wait {
-                if !self.start_action(&c, i, now) {
-                    i += 1;
-                    continue;
-                }
-                // The action may have removed cues before this one.
-                let Some(j) = self.show_rt.active.iter().position(|x| x.cue == a.cue && !x.started) else { continue };
-                i = j;
-                self.show_rt.active[i].started = true;
-            }
-            let a = self.show_rt.active[i].clone();
-            if !a.started {
-                i += 1;
-                continue;
-            }
-            let action_t = a.t - c.pre_wait;
-            let done = match (&c.kind, a.voice) {
-                (CueKind::Audio(_), Some(v)) => !self.show_rt.audio.as_ref().map(|au| au.mixer.lock().unwrap().is_playing(v)).unwrap_or(false),
-                (CueKind::Audio(_), None) => true,
-                (CueKind::Fade { .. } | CueKind::Scenic { .. } | CueKind::Lighting { .. }, _) => action_t >= c.duration,
-                _ => true,
-            };
-            let in_list = self.project.show.cues.iter().position(|x| x.id == c.id);
-            let mut followed = a.followed;
-            if !followed {
-                let fire_next = match c.follow {
-                    Follow::AutoContinue => action_t >= c.post_wait,
-                    Follow::AutoFollow => done,
-                    Follow::None => {
-                        followed = true;
-                        false
+    /// Flag cues that can't run (broken) or look wrong (warnings) for the engine and the list.
+    fn check_cues(&mut self) {
+        let ws = &self.project.workspace;
+        let ov = ws.settings.overrides.clone();
+        let dups = ws.duplicate_numbers();
+        let n_scenes = self.project.scenes.len();
+        let mut out: Vec<(CueId, Flags)> = Vec::new();
+        let mut warns = Vec::new();
+        for c in ws.all_cues() {
+            let mut f = Flags { disarmed: !c.armed, ..Default::default() };
+            let missing = |t: CueId| t != 0 && ws.find(t).is_none();
+            match &c.action {
+                CueAction::Audio(a) => {
+                    if a.file.is_empty() && a.embedded.is_none() {
+                        f.broken = Some("no sound file".into());
+                    } else if a.embedded.is_none() && !self.find_sound(&a.file).exists() {
+                        f.broken = Some("sound file not found".into());
+                    } else if let Some(Err(e)) = self.audio_source(c.id, a).and_then(|(k, _)| self.show_rt.audio.as_ref().and_then(|au| au.clip(&k))) {
+                        f.broken = Some(e);
                     }
-                };
-                if fire_next {
-                    followed = true;
-                    if let Some(k) = in_list {
-                        if let Some(n) = self.project.show.cues.get(k + 1).map(|x| x.id) {
-                            self.fire(n, true, now);
+                    f.overridden = !ov.audio_out;
+                }
+                CueAction::Fade { target, .. } | CueAction::Stop { target, .. } if missing(*target) => f.broken = Some("its target cue is gone".into()),
+                CueAction::Start { target } | CueAction::Goto { target } | CueAction::Arm { target, .. } if *target == 0 || missing(*target) => f.broken = Some("no target cue".into()),
+                CueAction::Stage { scene: Some(s), .. } if *s >= n_scenes => f.broken = Some("that scene no longer exists".into()),
+                CueAction::Network { patch, host, .. } => {
+                    if patch.is_empty() && host.is_empty() {
+                        f.broken = Some("no destination".into());
+                    } else if !patch.is_empty() && !ws.network_patches.iter().any(|p| &p.name == patch) {
+                        f.broken = Some(format!("no network patch \"{patch}\""));
+                    }
+                    f.overridden = !ov.osc_out;
+                }
+                CueAction::Group { children, .. } if children.is_empty() => f.warning = Some("empty group".into()),
+                CueAction::Lighting { look } if look.is_empty() => f.warning = Some("no look recorded".into()),
+                _ => {}
+            }
+            if dups.contains(&c.cue_number) {
+                f.warning = Some(format!("cue number {} is used twice", c.cue_number));
+            }
+            if let Some(b) = &f.broken {
+                warns.push(format!("✖ {}: {b}", c.label()));
+            } else if let Some(w) = &f.warning {
+                warns.push(format!("⚠ {}: {w}", c.label()));
+            }
+            out.push((c.id, f));
+        }
+        for (id, f) in out {
+            self.show_rt.engine.set_flags(id, f);
+        }
+        self.show_rt.warnings = warns;
+    }
+
+    fn run_effects(&mut self, now: f64) {
+        for fx in self.show_rt.engine.drain_effects() {
+            match fx {
+                Effect::Start { inst, cue, offset, audition } => {
+                    let Some(c) = self.project.workspace.find(cue).cloned() else { continue };
+                    match &c.action {
+                        CueAction::Audio(a) => {
+                            if let Some((k, s)) = self.audio_source(cue, a) {
+                                self.show_rt.audio.get_or_insert_with(Default::default).load(&k, s);
+                            }
+                            self.show_rt.pending.push(PendingSound { inst, cue, offset, audition });
+                        }
+                        CueAction::Stage { scene, moves } => {
+                            if let Some(i) = scene {
+                                if *i < self.project.scenes.len() && *i != self.project.current {
+                                    self.reset_stage();
+                                    let anim = self.animate;
+                                    self.animate = true;
+                                    self.go_to_scene(*i);
+                                    self.animate = anim;
+                                }
+                            }
+                            for m in moves {
+                                self.move_stage(m.what, m.value, c.duration, inst, offset);
+                            }
+                        }
+                        CueAction::Lighting { look } => {
+                            let lights = self.state().lights.clone();
+                            let from = current_levels(&lights, &self.show_rt.lights);
+                            let to = look_for_rig(look, &lights, &from);
+                            if c.duration <= offset {
+                                self.show_rt.lights = Some(to);
+                                self.show_rt.light_fade = None;
+                            } else {
+                                self.show_rt.light_fade = Some(LightFade { from, to, t: offset, dur: c.duration, inst, paused: false });
+                            }
+                            self.work_mode = false;
+                        }
+                        CueAction::Network { patch, host, port, address, args } => {
+                            let (h, p) = match self.project.workspace.network_patches.iter().find(|x| &x.name == patch) {
+                                Some(x) if !patch.is_empty() => (x.host.clone(), x.port),
+                                _ => (host.clone(), *port),
+                            };
+                            let m = OscMsg::new(address, crate::osc::parse_args(args));
+                            let txt = format!("→ {h}:{p} {}", m.text());
+                            match self.show_rt.net.send_osc(&h, p, &m) {
+                                Ok(_) => self.show_rt.net.logline(now, "OUT", txt),
+                                Err(e) => {
+                                    self.show_rt.net.logline(now, "OUT", format!("{txt}  FAILED: {e}"));
+                                    self.show_rt.note(format!("{}: couldn't send ({e})", c.label()));
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Effect::Stop { inst, fade, .. } => {
+                    if let (Some(v), Some(a)) = (self.show_rt.voices.get(&inst), &self.show_rt.audio) {
+                        a.mixer.lock().unwrap().fade_voice(*v, 0.0, fade, Curve::Linear, true);
+                    }
+                    self.show_rt.pending.retain(|p| p.inst != inst);
+                    self.show_rt.moves.retain(|m| m.inst != inst);
+                    if self.show_rt.light_fade.as_ref().map(|f| f.inst == inst).unwrap_or(false) {
+                        self.show_rt.light_fade = None;
+                    }
+                }
+                Effect::HardStop { inst, .. } => {
+                    if let Some(v) = self.show_rt.voices.remove(&inst) {
+                        if let Some(a) = &self.show_rt.audio {
+                            a.mixer.lock().unwrap().stop_voice(v);
                         }
                     }
+                    self.show_rt.pending.retain(|p| p.inst != inst);
+                    self.show_rt.moves.retain(|m| m.inst != inst);
+                    if self.show_rt.light_fade.as_ref().map(|f| f.inst == inst).unwrap_or(false) {
+                        self.show_rt.light_fade = None;
+                    }
                 }
-                if in_list.is_none() {
-                    followed = true;
+                Effect::Pause { inst, .. } | Effect::Resume { inst, .. } => {
+                    let p = matches!(fx, Effect::Pause { .. });
+                    if let (Some(v), Some(a)) = (self.show_rt.voices.get(&inst), &self.show_rt.audio) {
+                        a.mixer.lock().unwrap().pause_voice(*v, p);
+                    }
+                    for m in self.show_rt.moves.iter_mut().filter(|m| m.inst == inst) {
+                        m.paused = p;
+                    }
+                    if let Some(f) = self.show_rt.light_fade.as_mut().filter(|f| f.inst == inst) {
+                        f.paused = p;
+                    }
+                }
+                Effect::Devamp { inst, .. } => {
+                    if let (Some(v), Some(a)) = (self.show_rt.voices.get(&inst), &self.show_rt.audio) {
+                        a.mixer.lock().unwrap().devamp(*v);
+                    }
+                }
+                Effect::FadeAudio { target, volume_db, rate, secs, curve } => {
+                    if let Some(a) = &self.show_rt.audio {
+                        a.mixer.lock().unwrap().fade(target, db_to_gain(volume_db), rate, secs, curve, false);
+                    }
+                }
+                Effect::Arm { target, arm } => {
+                    if let Some(c) = self.project.workspace.find_mut(target) {
+                        c.armed = arm;
+                    }
+                    self.show_rt.last_check = -10.0;
                 }
             }
-            if let Some(x) = self.show_rt.active.get_mut(i) {
-                x.finished = done;
-                x.followed = followed;
-            }
-            if done && followed {
-                self.show_rt.active.remove(i);
-            } else {
-                i += 1;
+        }
+    }
+
+    /// Start sounds whose files have finished decoding.
+    fn retry_pending(&mut self) {
+        let pending = std::mem::take(&mut self.show_rt.pending);
+        let ap = self.project.workspace.audio_patch.clone();
+        for p in pending {
+            let Some(c) = self.project.workspace.find(p.cue).cloned() else { continue };
+            let CueAction::Audio(a) = &c.action else { continue };
+            let Some((key, _)) = self.audio_source(c.id, a) else {
+                self.show_rt.engine.action_finished(p.inst);
+                continue;
+            };
+            let au = self.show_rt.audio.get_or_insert_with(Default::default);
+            match au.clip(&key) {
+                None => self.show_rt.pending.push(p),
+                Some(Err(e)) => {
+                    self.show_rt.note(format!("{}: {e}", c.label()));
+                    self.show_rt.engine.action_finished(p.inst);
+                }
+                Some(Ok(clip)) => {
+                    au.start(&ap.foh, &ap.monitor);
+                    let route = if p.audition { Route::Monitor } else { a.route };
+                    let o = PlayOpts { gain: db_to_gain(a.volume_db), pan: a.pan, route, start: a.start + p.offset, end: a.end, looped: a.looped, fade_in: if p.offset > 0.0 { 0.0 } else { a.fade_in }, fade_out: a.fade_out, curve: a.curve };
+                    let v = au.mixer.lock().unwrap().play(c.id, clip.clone(), &o);
+                    self.show_rt.voices.insert(p.inst, v);
+                    if !a.looped {
+                        let end = if a.end > a.start { a.end } else { clip.secs };
+                        self.show_rt.engine.set_length(p.inst, (end - a.start - p.offset).max(0.0));
+                    }
+                }
             }
         }
     }
 
     fn tick_moves(&mut self, dt: f32) {
         let mut moves = std::mem::take(&mut self.show_rt.moves);
-        for m in moves.iter_mut() {
+        for m in moves.iter_mut().filter(|m| !m.paused) {
             m.t += dt;
             let x = (m.t / m.dur.max(1e-3)).min(1.0);
             let v = m.from + (m.to - m.from) * Curve::SCurve.shape(x);
             self.set_stage_value(m.what, v);
         }
         moves.retain(|m| m.t < m.dur);
-        // A move started by a cue during this tick is already in show_rt.moves.
         moves.extend(std::mem::take(&mut self.show_rt.moves));
         self.show_rt.moves = moves;
         if let Some(f) = self.show_rt.light_fade.as_mut() {
+            if f.paused {
+                return;
+            }
             f.t += dt;
             let x = Curve::SCurve.shape((f.t / f.dur.max(1e-3)).min(1.0));
             let v: Vec<(f32, [f32; 3])> = f
@@ -411,7 +474,39 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------------ network in
+    // ------------------------------------------------------------------ stage controls from OSC
+
+    fn host_request(&mut self, h: HostRequest, now: f64) {
+        match h {
+            HostRequest::Scene(n) => {
+                let i = n.parse::<usize>().ok().map(|x| x.saturating_sub(1)).or_else(|| self.project.scenes.iter().position(|s| s.name.eq_ignore_ascii_case(&n)));
+                if let Some(i) = i.filter(|i| *i < self.project.scenes.len()) {
+                    self.reset_stage();
+                    self.go_to_scene(i);
+                }
+            }
+            HostRequest::Fly { bar, height, secs } => {
+                let i = bar.parse::<usize>().ok().map(|x| x.saturating_sub(1)).or_else(|| self.state().battens.iter().position(|x| x.name.eq_ignore_ascii_case(&bar)));
+                if let Some(i) = i.filter(|i| *i < self.state().battens.len()) {
+                    let max = self.project.venue.max_trim();
+                    self.move_stage(MoveTarget::BattenHeight(i), height.clamp(0.3, max), secs, 0, 0.0);
+                }
+            }
+            HostRequest::Revolve { degrees, secs } => self.move_stage(MoveTarget::Revolve, degrees, secs, 0, 0.0),
+            HostRequest::LightLevel { channel, level } => {
+                let lights = self.state().lights.clone();
+                let mut cur = current_levels(&lights, &self.show_rt.lights);
+                if let Some(i) = lights.iter().position(|l| l.dmx.channel == channel) {
+                    cur[i].0 = level;
+                    self.show_rt.lights = Some(cur);
+                    self.work_mode = false;
+                }
+            }
+            HostRequest::Pong(from) => self.notify(format!("Pong {from} – the connection works"), now),
+        }
+    }
+
+    // ------------------------------------------------------------------ DMX and MIDI in
 
     fn net_poll(&mut self, now: f64) {
         let universes: Vec<u16> = {
@@ -420,14 +515,11 @@ impl App {
             u.dedup();
             u
         };
-        let s = self.project.show.settings.clone();
+        // OSC in is the workspace's OSC bridge now; this listener stays off.
+        let mut s = self.project.show.settings.clone();
+        s.osc_in_enabled = false;
         if !self.test_mode {
             self.show_rt.net.apply(&s, &universes);
-        }
-        let msgs: Vec<_> = std::mem::take(&mut self.show_rt.net.inbox.lock().unwrap().osc);
-        for (from, m) in msgs {
-            self.show_rt.net.logline(now, "IN", format!("{} ← {}", m.text(), from));
-            self.handle_osc(&m, from, now);
         }
         let mut bytes: Vec<u8> = Vec::new();
         if let Some(rx) = &self.show_rt.net.midi_rx {
@@ -444,96 +536,9 @@ impl App {
         }
     }
 
-    /// Fire the list cue with this number (and put the playhead after it).
-    pub fn fire_number(&mut self, number: &str, now: f64) -> bool {
-        let cues = &self.project.show.cues;
-        if let Some(i) = cues.iter().position(|c| c.number == number) {
-            let id = cues[i].id;
-            self.show_rt.playhead = next_playhead(cues, i);
-            self.fire(id, false, now);
-            true
-        } else {
-            false
-        }
-    }
-
-    pub fn handle_osc(&mut self, m: &OscMsg, from: std::net::SocketAddr, now: f64) {
-        let parts: Vec<&str> = m.addr.trim_start_matches('/').split('/').collect();
-        if parts.first() != Some(&"stagecraft") {
-            return;
-        }
-        let arg = |k: usize| m.args.get(k).and_then(|a| a.as_f32());
-        let p: Vec<&str> = parts[1..].to_vec();
-        match p.as_slice() {
-            ["go"] => self.go(now),
-            ["pause"] => self.pause(true),
-            ["resume"] => self.pause(false),
-            ["panic"] | ["stop"] => self.panic(now),
-            ["cue", n, "go"] | ["cue", n, "start"] => {
-                if !self.fire_number(n, now) {
-                    self.show_rt.note(format!("OSC: no cue numbered {n}"));
-                }
-            }
-            ["playhead", n] => {
-                if let Some(i) = self.project.show.cues.iter().position(|c| c.number == *n) {
-                    self.show_rt.playhead = i;
-                }
-            }
-            ["cart", n, "go"] => {
-                let k: usize = n.parse().unwrap_or(0);
-                if let Some(id) = self.project.show.cart.get(k.saturating_sub(1)).map(|c| c.id) {
-                    self.fire(id, true, now);
-                }
-            }
-            ["scene", n] => {
-                let i = n.parse::<usize>().ok().map(|x| x.saturating_sub(1)).or_else(|| self.project.scenes.iter().position(|s| s.name.eq_ignore_ascii_case(&n.replace('_', " "))));
-                if let Some(i) = i.filter(|i| *i < self.project.scenes.len()) {
-                    self.reset_stage();
-                    self.go_to_scene(i);
-                }
-            }
-            ["fly", b, "height"] => {
-                let i = b.parse::<usize>().ok().map(|x| x.saturating_sub(1)).or_else(|| self.state().battens.iter().position(|x| x.name.eq_ignore_ascii_case(&b.replace('_', " "))));
-                if let (Some(i), Some(h)) = (i, arg(0)) {
-                    if i < self.state().battens.len() {
-                        let max = self.project.venue.max_trim();
-                        self.move_stage(MoveTarget::BattenHeight(i), h.clamp(0.3, max), arg(1).unwrap_or(3.0));
-                    }
-                }
-            }
-            ["revolve"] => {
-                if let Some(a) = arg(0) {
-                    self.move_stage(MoveTarget::Revolve, a, arg(1).unwrap_or(4.0));
-                }
-            }
-            ["light", ch, "level"] => {
-                let ch: u32 = ch.parse().unwrap_or(0);
-                if let Some(v) = arg(0) {
-                    let v = if v > 1.0 { v / 100.0 } else { v }.clamp(0.0, 1.0);
-                    let lights = self.state().lights.clone();
-                    let mut cur = current_levels(&lights, &self.show_rt.lights);
-                    if let Some(i) = lights.iter().position(|l| l.dmx.channel == ch) {
-                        cur[i].0 = v;
-                        self.show_rt.lights = Some(cur);
-                        self.work_mode = false;
-                    }
-                }
-            }
-            ["ping"] => {
-                let reply = OscMsg::new("/stagecraft/pong", vec![OscArg::Str("Stagecraft 3D".into())]);
-                let ip = from.ip().to_string();
-                match self.show_rt.net.send_osc(&ip, from.port(), &reply) {
-                    Ok(_) => self.show_rt.net.logline(now, "OUT", format!("/stagecraft/pong → {from}")),
-                    Err(e) => self.show_rt.net.logline(now, "OUT", format!("pong failed: {e}")),
-                }
-            }
-            ["pong"] => self.notify(format!("Pong from {from} – the connection works"), now),
-            _ => self.show_rt.note(format!("OSC: unknown command {}", m.addr)),
-        }
-    }
-
     fn handle_midi(&mut self, e: &crate::midi::MidiEvent, now: f64) {
         use crate::midi::MidiEvent;
+        let ov = self.project.workspace.settings.overrides.clone();
         if let Some(id) = self.show_rt.midi_learn {
             let trig = match e {
                 MidiEvent::NoteOn { ch, note, .. } => Some(MidiTrigger { kind: MidiKind::Note, channel: ch + 1, number: *note }),
@@ -541,8 +546,8 @@ impl App {
                 _ => None,
             };
             if let Some(t) = trig {
-                if let Some(c) = self.project.show.cues.iter_mut().chain(self.project.show.cart.iter_mut()).find(|c| c.id == id) {
-                    c.midi = Some(t);
+                if let Some(c) = self.project.workspace.find_mut(id) {
+                    c.triggers.midi = Some(t);
                 }
                 self.show_rt.midi_learn = None;
                 self.notify("MIDI trigger learned", now);
@@ -551,68 +556,82 @@ impl App {
         }
         match e {
             MidiEvent::Msc { device, command, cue, .. } => {
+                if !ov.msc_in {
+                    return;
+                }
                 let me = self.project.show.settings.msc_device;
                 if *device != me && *device != 0x7F {
                     return;
                 }
-                match command {
-                    0x01 => match cue {
-                        Some(n) => {
-                            if !self.fire_number(n, now) {
-                                self.show_rt.note(format!("MSC GO: no cue numbered {n}"));
-                            }
-                        }
-                        None => self.go(now),
-                    },
-                    0x02 => match cue.as_ref().and_then(|n| self.project.show.cues.iter().find(|c| &c.number == n).map(|c| c.id)) {
-                        Some(id) => {
-                            if let Some(au) = &self.show_rt.audio {
-                                au.mixer.lock().unwrap().fade(Some(id), 0.0, None, 0.3, Curve::Linear, true);
-                            }
-                            self.show_rt.active.retain(|a| a.cue != id);
-                        }
-                        None => self.pause(true),
-                    },
-                    0x03 => self.pause(false),
-                    0x0A => self.panic(now),
-                    0x0C => {
-                        self.panic(now);
-                        self.show_rt.playhead = 0;
-                    }
+                let id = cue.as_ref().and_then(|n| self.project.workspace.find_number(n)).map(|c| c.id);
+                match (command, id) {
+                    (0x01, Some(id)) => self.cmd(Command::GoFrom(id)),
+                    (0x01, None) => self.go(),
+                    (0x02, Some(id)) => self.cmd(Command::Stop(Some(id))),
+                    (0x02, None) => self.cmd(Command::Pause(None)),
+                    (0x03, _) => self.cmd(Command::Resume(None)),
+                    (0x0A, _) => self.panic(now),
+                    (0x0C, _) => self.cmd(Command::Reset),
                     _ => {}
                 }
             }
-            MidiEvent::NoteOn { ch, note, .. } => self.midi_fire(MidiKind::Note, *ch, *note, now),
-            MidiEvent::Cc { ch, num, val } if *val > 0 => self.midi_fire(MidiKind::Cc, *ch, *num, now),
+            MidiEvent::NoteOn { ch, note, .. } if ov.midi_in => self.midi_fire(MidiKind::Note, *ch, *note),
+            MidiEvent::Cc { ch, num, val } if *val > 0 && ov.midi_in => self.midi_fire(MidiKind::Cc, *ch, *num),
             _ => {}
         }
     }
 
-    fn midi_fire(&mut self, kind: MidiKind, ch: u8, num: u8, now: f64) {
-        let hits: Vec<u32> = self
+    fn midi_fire(&mut self, kind: MidiKind, ch: u8, num: u8) {
+        let hits: Vec<CueId> = self
             .project
-            .show
-            .cues
-            .iter()
-            .chain(self.project.show.cart.iter())
-            .filter(|c| c.midi.map(|m| m.kind == kind && m.number == num && (m.channel == 0 || m.channel == ch + 1)).unwrap_or(false))
+            .workspace
+            .all_cues()
+            .into_iter()
+            .filter(|c| c.triggers.midi.map(|m| m.kind == kind && m.number == num && (m.channel == 0 || m.channel == ch + 1)).unwrap_or(false))
             .map(|c| c.id)
             .collect();
         for id in hits {
-            self.fire(id, true, now);
+            self.cmd(Command::Trigger(id));
         }
     }
 
-    // ------------------------------------------------------------------ what the view shows
+    /// Cue hotkeys typed on the keyboard (when nothing else wants the keys).
+    pub fn cue_hotkeys(&mut self, ctx: &egui::Context) {
+        let typed: Vec<String> = ctx.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Text(t) = e { Some(t.to_lowercase()) } else { None }).collect());
+        if typed.is_empty() {
+            return;
+        }
+        let hits: Vec<CueId> = self
+            .project
+            .workspace
+            .all_cues()
+            .into_iter()
+            .filter(|c| !c.triggers.hotkey.is_empty() && typed.iter().any(|t| *t == c.triggers.hotkey.to_lowercase()))
+            .map(|c| c.id)
+            .collect();
+        for id in hits {
+            self.cmd(Command::Trigger(id));
+        }
+    }
 
-    /// The project as the show has it right now (live lighting, DMX from a desk), if that
-    /// differs from the saved scene.
+    /// Send a test OSC message.
+    pub fn send_test(&mut self, host: &str, port: u16, addr: &str, now: f64) {
+        let m = OscMsg::new(addr, vec![OscArg::Str("Stagecraft 3D".into())]);
+        let r = self.show_rt.net.send_osc(host, port, &m);
+        self.show_rt.net.logline(now, "OUT", format!("{addr} → {host}:{port}{}", r.err().map(|e| format!("  FAILED: {e}")).unwrap_or_default()));
+    }
+
+    // ------------------------------------------------------------------ what the views show
+
+    /// The project as the show has it right now (live lighting, grand master, DMX from a
+    /// desk), if that differs from the saved scene.
     pub fn shown_project(&self) -> Option<Project> {
         let s = &self.project.show.settings;
-        let dmx = s.dmx_live && (s.artnet_enabled || s.sacn_enabled);
+        let dmx = s.dmx_live && (s.artnet_enabled || s.sacn_enabled) && self.project.workspace.settings.overrides.dmx_in;
         let inbox = if dmx { Some(self.show_rt.net.inbox.lock().unwrap()) } else { None };
         let have_dmx = inbox.as_ref().map(|ib| !ib.universes.is_empty()).unwrap_or(false);
-        if self.show_rt.lights.is_none() && !have_dmx {
+        let gm = self.show_rt.grand_master;
+        if self.show_rt.lights.is_none() && !have_dmx && gm >= 0.999 {
             return None;
         }
         let mut p = self.project.clone();
@@ -638,6 +657,11 @@ impl App {
                         }
                     }
                 }
+            }
+        }
+        if gm < 0.999 {
+            for l in p.scenes[cur].state.lights.iter_mut() {
+                l.intensity *= gm;
             }
         }
         Some(p)

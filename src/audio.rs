@@ -131,20 +131,29 @@ pub struct Voice {
 }
 
 impl Voice {
+    #[allow(dead_code)]
     pub fn position_secs(&self) -> f32 {
         (self.pos - self.start) as f32 / self.clip.rate as f32
     }
+    #[allow(dead_code)]
     pub fn length_secs(&self) -> f32 {
         (self.end - self.start) as f32 / self.clip.rate as f32
     }
 }
 
-#[derive(Default)]
 pub struct Mixer {
     pub voices: Vec<Voice>,
     next: u64,
     /// Level meters (peak since last read), per route.
     pub peak: [f32; 2],
+    /// Sound master level (0..1), applied to everything.
+    pub master: f32,
+}
+
+impl Default for Mixer {
+    fn default() -> Self {
+        Mixer { voices: Vec::new(), next: 0, peak: [0.0; 2], master: 1.0 }
+    }
 }
 
 pub struct PlayOpts {
@@ -205,6 +214,32 @@ impl Mixer {
         self.voices.retain(|v| cue.map(|c| v.cue != c).unwrap_or(false));
     }
 
+    /// Fade (and optionally stop) one voice.
+    pub fn fade_voice(&mut self, id: u64, gain: f32, secs: f32, curve: Curve, stop: bool) {
+        for v in self.voices.iter_mut().filter(|v| v.id == id) {
+            v.gain.retarget(gain, secs, curve);
+            v.stop_after_ramp |= stop;
+        }
+    }
+
+    pub fn stop_voice(&mut self, id: u64) {
+        self.voices.retain(|v| v.id != id);
+    }
+
+    pub fn pause_voice(&mut self, id: u64, p: bool) {
+        for v in self.voices.iter_mut().filter(|v| v.id == id) {
+            v.paused = p;
+        }
+    }
+
+    /// End a loop: the voice plays on to its end.
+    pub fn devamp(&mut self, id: u64) {
+        for v in self.voices.iter_mut().filter(|v| v.id == id) {
+            v.looped = false;
+        }
+    }
+
+    #[allow(dead_code)]
     pub fn pause_all(&mut self, p: bool) {
         for v in self.voices.iter_mut() {
             v.paused = p;
@@ -218,6 +253,7 @@ impl Mixer {
         }
         let dt = 1.0 / OUT_RATE as f32;
         let frames = out.len() / 2;
+        let master = self.master.clamp(0.0, 1.5);
         for v in self.voices.iter_mut() {
             if v.paused || !routes.contains(&v.route) {
                 continue;
@@ -243,6 +279,7 @@ impl Mixer {
                         g *= v.fade_out.max(1e-3).recip() * left;
                     }
                 }
+                g *= master;
                 out[2 * f] += l * g * pl;
                 out[2 * f + 1] += r * g * pr;
                 v.gain.t += dt;
@@ -320,6 +357,7 @@ impl AudioSystem {
         self.clips.lock().unwrap().get(key).cloned()
     }
 
+    #[allow(dead_code)]
     pub fn is_loading(&self, key: &str) -> bool {
         self.loading.iter().any(|k| k == key) && self.clip(key).is_none()
     }

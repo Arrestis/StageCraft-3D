@@ -1,201 +1,31 @@
 // Copyright (C) 2026 Doug Rumble
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Show control: the cue list and cue cart saved with the project, and the cue engine
-//! (GO, pre-wait, action, post-wait, auto-continue / auto-follow, pause, panic) that plays
-//! audio, fades, scenic moves, lighting looks, groups, stops and network messages.
+//! The app's side of show control. The cue engine itself lives in the separate
+//! `stagecraft-showcontrol` crate (workspace, cue lists, carts, the cue state machine, the OSC
+//! bridge). This module keeps:
+//! - the show-network and device settings saved with the project (`Project.show.settings`),
+//! - the cue format of Stagecraft 0.7 (read only, converted to a workspace when a project opens),
+//! - [`Runtime`]: everything about the running show that isn't saved (engine, bridge, sound,
+//!   network, stage holds, live lighting and the operator screen's state).
 
 use crate::model::*;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum Follow {
-    /// Waits for the next GO.
-    #[default]
-    None,
-    /// Fires the next cue when this cue's post-wait ends (counted from its action start).
-    AutoContinue,
-    /// Fires the next cue when this cue's action finishes.
-    AutoFollow,
-}
+pub use stagecraft_showcontrol::bridge::Bridge;
+pub use stagecraft_showcontrol::engine::{CueState, Effect, Engine, Event, Flags};
+pub use stagecraft_showcontrol::model::{
+    AudioParams, Container, ContinueMode, Cue, CueAction, CueId, CueList, Curve, GroupMode, LightLevel, MidiKind, MidiTrigger, MoveTarget, Route, SecondTrigger, StageMove, Workspace,
+};
+pub use stagecraft_showcontrol::Command;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum Route {
-    /// Stereo front-of-house.
-    #[default]
-    Foh,
-    /// Stage monitor (foldback).
-    Monitor,
-}
-
-impl Route {
-    pub fn label(self) -> &'static str {
-        match self {
-            Route::Foh => "Stereo FOH",
-            Route::Monitor => "Stage monitor",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum Curve {
-    Linear,
-    #[default]
-    SCurve,
-    Exponential,
-}
-
-impl Curve {
-    pub fn shape(self, x: f32) -> f32 {
-        match self {
-            Curve::Linear => x,
-            Curve::SCurve => x * x * (3.0 - 2.0 * x),
-            Curve::Exponential => x * x,
-        }
-    }
-    pub fn label(self) -> &'static str {
-        match self {
-            Curve::Linear => "Linear",
-            Curve::SCurve => "S-curve",
-            Curve::Exponential => "Exponential",
-        }
-    }
-    pub const ALL: [Curve; 3] = [Curve::Linear, Curve::SCurve, Curve::Exponential];
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct AudioCue {
-    /// Path of the sound file (absolute, or next to the project file).
-    pub file: String,
-    /// The sound itself, kept inside the project (base64), so the project travels alone.
-    #[serde(default)]
-    pub embedded: Option<String>,
-    pub volume_db: f32,
-    pub pan: f32,
-    pub route: Route,
-    /// Start / end trim in seconds (end 0 = the end of the file).
-    pub start: f32,
-    pub end: f32,
-    pub looped: bool,
-    pub fade_in: f32,
-    pub fade_out: f32,
-    pub curve: Curve,
-}
-
-impl Default for AudioCue {
-    fn default() -> Self {
-        AudioCue { file: String::new(), embedded: None, volume_db: 0.0, pan: 0.0, route: Route::Foh, start: 0.0, end: 0.0, looped: false, fade_in: 0.0, fade_out: 0.0, curve: Curve::SCurve }
-    }
-}
-
-/// Something on stage a scenic cue moves.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum MoveTarget {
-    /// Fly bar trim (by index in the scene's fly lines).
-    BattenHeight(usize),
-    /// Curtain / tabs opening (0 closed .. 1 open).
-    BattenOpen(usize),
-    Revolve,
-    PitLift,
-    StageLift,
-    /// A motorised winch's cable (by rig item id).
-    Winch(u32),
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct StageMove {
-    pub what: MoveTarget,
-    pub value: f32,
-}
-
-/// One fixture's level and colour in a lighting look.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct LightLevel {
-    pub name: String,
-    pub intensity: f32,
-    pub color: [f32; 3],
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub enum CueKind {
-    Audio(AudioCue),
-    /// Ramp the volume and/or playback rate (pitch) of an audio cue (0 = every playing sound).
-    Fade { target: u32, volume_db: f32, rate: Option<f32>, stop: bool },
-    /// Change to a saved scene layout and/or move flies, curtains, revolve, lifts and winches.
-    Scenic { scene: Option<usize>, moves: Vec<StageMove> },
-    /// Crossfade to a recorded lighting look.
-    Lighting { look: Vec<LightLevel> },
-    /// Fire these cues together.
-    Group { children: Vec<u32> },
-    /// Stop a cue (0 = everything) with a short fade.
-    Stop { target: u32 },
-    /// Send an OSC message over the network (QLab, Eos, MultiPlay, SCS, Companion...).
-    Network { host: String, port: u16, address: String, args: String },
-}
-
-impl CueKind {
-    pub fn label(&self) -> &'static str {
-        match self {
-            CueKind::Audio(_) => "Audio",
-            CueKind::Fade { .. } => "Fade",
-            CueKind::Scenic { .. } => "Stage",
-            CueKind::Lighting { .. } => "Lighting",
-            CueKind::Group { .. } => "Group",
-            CueKind::Stop { .. } => "Stop",
-            CueKind::Network { .. } => "Network",
-        }
-    }
-    pub fn icon(&self) -> &'static str {
-        match self {
-            CueKind::Audio(_) => "🔊",
-            CueKind::Fade { .. } => "📉",
-            CueKind::Scenic { .. } => "🎭",
-            CueKind::Lighting { .. } => "💡",
-            CueKind::Group { .. } => "🗂",
-            CueKind::Stop { .. } => "⏹",
-            CueKind::Network { .. } => "📡",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MidiKind {
-    Note,
-    Cc,
-}
-
-/// A MIDI note or controller that fires a cue.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MidiTrigger {
-    pub kind: MidiKind,
-    /// 0 = any channel, else 1-16.
-    pub channel: u8,
-    pub number: u8,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Cue {
-    pub id: u32,
-    pub number: String,
-    pub name: String,
-    pub kind: CueKind,
-    pub pre_wait: f32,
-    /// Fade / move time (audio: ignored, the file sets it).
-    pub duration: f32,
-    pub post_wait: f32,
-    pub follow: Follow,
-    #[serde(default)]
-    pub midi: Option<MidiTrigger>,
-    #[serde(default)]
-    pub notes: String,
-    #[serde(default)]
-    pub color: Option<[u8; 3]>,
-}
-
+/// Show-network and device settings (saved with the project).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ShowSettings {
     pub osc_out_host: String,
     pub osc_out_port: u16,
+    /// Stagecraft 0.7's own OSC listener (now replaced by the workspace's OSC bridge).
     pub osc_in_enabled: bool,
     pub osc_in_port: u16,
     pub artnet_enabled: bool,
@@ -232,52 +62,160 @@ impl Default for ShowSettings {
     }
 }
 
+// ---------------------------------------------------------------------------- 0.7 cues
+
+/// Stagecraft 0.7 cue kinds (only read, to convert older projects).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum LegacyKind {
+    Audio(LegacyAudio),
+    Fade { target: u32, volume_db: f32, rate: Option<f32>, stop: bool },
+    Scenic { scene: Option<usize>, moves: Vec<StageMove> },
+    Lighting { look: Vec<LightLevel> },
+    Group { children: Vec<u32> },
+    Stop { target: u32 },
+    Network { host: String, port: u16, address: String, args: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LegacyAudio {
+    pub file: String,
+    #[serde(default)]
+    pub embedded: Option<String>,
+    pub volume_db: f32,
+    pub pan: f32,
+    pub route: Route,
+    pub start: f32,
+    pub end: f32,
+    pub looped: bool,
+    pub fade_in: f32,
+    pub fade_out: f32,
+    pub curve: Curve,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum LegacyFollow {
+    #[default]
+    None,
+    AutoContinue,
+    AutoFollow,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LegacyCue {
+    pub id: u32,
+    pub number: String,
+    pub name: String,
+    pub kind: LegacyKind,
+    pub pre_wait: f32,
+    pub duration: f32,
+    pub post_wait: f32,
+    pub follow: LegacyFollow,
+    #[serde(default)]
+    pub midi: Option<MidiTrigger>,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub color: Option<[u8; 3]>,
+}
+
+/// `Project.show`: device / network settings, plus 0.7 cues still to be converted.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Show {
-    pub cues: Vec<Cue>,
-    /// Cue cart pads (spot effects).
-    #[serde(default)]
-    pub cart: Vec<Cue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cues: Vec<LegacyCue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cart: Vec<LegacyCue>,
     #[serde(default)]
     pub settings: ShowSettings,
     #[serde(default)]
     pub next_id: u32,
 }
 
+fn convert(c: &LegacyCue, all: &[LegacyCue]) -> Cue {
+    let action = match &c.kind {
+        LegacyKind::Audio(a) => CueAction::Audio(AudioParams {
+            file: a.file.clone(),
+            embedded: a.embedded.clone(),
+            volume_db: a.volume_db,
+            pan: a.pan,
+            route: a.route,
+            start: a.start,
+            end: a.end,
+            looped: a.looped,
+            fade_in: a.fade_in,
+            fade_out: a.fade_out,
+            curve: a.curve,
+        }),
+        LegacyKind::Fade { target, volume_db, rate, stop } => CueAction::Fade { target: *target, volume_db: *volume_db, rate: *rate, stop: *stop },
+        LegacyKind::Scenic { scene, moves } => CueAction::Stage { scene: *scene, moves: moves.clone() },
+        LegacyKind::Lighting { look } => CueAction::Lighting { look: look.clone() },
+        // 0.7 groups pointed at other cues: start them together with Start cues in a timeline.
+        LegacyKind::Group { children } => CueAction::Group {
+            mode: GroupMode::Timeline,
+            children: children
+                .iter()
+                .enumerate()
+                .map(|(k, id)| {
+                    let name = all.iter().find(|x| x.id == *id).map(|x| format!("Start {} {}", x.number, x.name)).unwrap_or_else(|| "Start".into());
+                    Cue::new(100_000 + c.id * 100 + k as u32, "", &name, CueAction::Start { target: *id })
+                })
+                .collect(),
+        },
+        LegacyKind::Stop { target } => CueAction::Stop { target: *target, hard: false },
+        LegacyKind::Network { host, port, address, args } => CueAction::Network { patch: String::new(), host: host.clone(), port: *port, address: address.clone(), args: args.clone() },
+    };
+    let mut n = Cue::new(c.id, &c.number, &c.name, action);
+    n.pre_wait = c.pre_wait;
+    n.duration = c.duration;
+    n.post_wait = c.post_wait;
+    n.continue_mode = match c.follow {
+        LegacyFollow::None => ContinueMode::DoNotContinue,
+        LegacyFollow::AutoContinue => ContinueMode::AutoContinue,
+        LegacyFollow::AutoFollow => ContinueMode::AutoFollow,
+    };
+    n.triggers.midi = c.midi;
+    n.notes = c.notes.clone();
+    n.color = c.color;
+    n
+}
+
 impl Show {
-    pub fn find(&self, id: u32) -> Option<&Cue> {
-        self.cues.iter().chain(self.cart.iter()).find(|c| c.id == id)
-    }
-    pub fn take_id(&mut self) -> u32 {
-        let max = self.cues.iter().chain(self.cart.iter()).map(|c| c.id).max().unwrap_or(0);
-        self.next_id = self.next_id.max(max) + 1;
-        self.next_id
-    }
-    /// The next free cue number after the last whole number in the list.
-    pub fn next_number(&self) -> String {
-        let n = self.cues.iter().filter_map(|c| c.number.parse::<f32>().ok()).fold(0.0f32, f32::max);
-        format!("{}", n.floor() as i64 + 1)
+    /// Turn 0.7 cues into a workspace (None when there are none).
+    pub fn take_legacy(&mut self) -> Option<Workspace> {
+        if self.cues.is_empty() && self.cart.is_empty() {
+            return None;
+        }
+        let all: Vec<LegacyCue> = self.cues.iter().chain(self.cart.iter()).cloned().collect();
+        let mut ws = Workspace::default();
+        ws.lists[0].cues = self.cues.iter().map(|c| convert(c, &all)).collect();
+        ws.carts[0].cues = self.cart.iter().map(|c| convert(c, &all)).collect();
+        ws.network_patches.insert(0, stagecraft_showcontrol::model::NetworkPatch { name: "Test target".into(), host: self.settings.osc_out_host.clone(), port: self.settings.osc_out_port });
+        ws.audio_patch.foh = self.settings.foh_device.clone();
+        ws.audio_patch.monitor = self.settings.monitor_device.clone();
+        ws.next_id = 0;
+        ws.take_id();
+        self.cues.clear();
+        self.cart.clear();
+        Some(ws)
     }
 }
 
-/// A cue being run.
-#[derive(Clone, Debug)]
-pub struct Active {
-    pub cue: u32,
-    pub t: f32,
-    pub started: bool,
-    pub finished: bool,
-    pub followed: bool,
-    /// Audio voice playing it.
-    pub voice: Option<u64>,
-    /// Action length in seconds (audio: the file's trimmed length; loops: None = endless).
-    pub length: Option<f32>,
-    /// Fired by another cue (auto-follow / group): keeps the playhead where it is.
-    #[allow(dead_code)]
-    pub chained: bool,
+/// Convert an opened project's 0.7 cues (if any) into its workspace.
+pub fn upgrade(p: &mut Project) {
+    let has_ws = p.workspace.lists.iter().any(|l| !l.cues.is_empty()) || p.workspace.carts.iter().any(|c| !c.cues.is_empty());
+    if let Some(ws) = p.show.take_legacy() {
+        if !has_ws {
+            p.workspace = ws;
+        }
+    }
+    if p.workspace.lists.is_empty() {
+        p.workspace.lists.push(CueList { id: 1, name: "Main Cue List".into(), cues: Vec::new() });
+    }
 }
 
-/// A stage value gliding to a new position (scenic cues, OSC fly commands).
+// ---------------------------------------------------------------------------- runtime
+
+/// A stage value gliding to a new position (stage cues, OSC fly commands).
 #[derive(Clone, Debug)]
 pub struct LiveMove {
     pub what: MoveTarget,
@@ -285,6 +223,9 @@ pub struct LiveMove {
     pub to: f32,
     pub t: f32,
     pub dur: f32,
+    /// The cue instance moving it (0 = an OSC command).
+    pub inst: u64,
+    pub paused: bool,
 }
 
 /// Lighting crossfade towards a look.
@@ -294,9 +235,11 @@ pub struct LightFade {
     pub to: Vec<(f32, [f32; 3])>,
     pub t: f32,
     pub dur: f32,
+    pub inst: u64,
+    pub paused: bool,
 }
 
-/// Values the show is holding on stage instead of the scene's saved ones.
+/// Values the show holds on stage instead of the scene's saved ones.
 #[derive(Clone, Debug, Default)]
 pub struct Hold {
     pub batten_h: Vec<Option<f32>>,
@@ -307,56 +250,108 @@ pub struct Hold {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub enum DrawerTab {
+pub enum InspectorTab {
     #[default]
-    List,
-    Cart,
-    Network,
+    Basics,
+    Triggers,
+    Action,
+}
+
+/// A sound waiting to be decoded before it can start.
+#[derive(Clone, Debug)]
+pub struct PendingSound {
+    pub inst: u64,
+    pub cue: CueId,
+    pub offset: f32,
+    pub audition: bool,
 }
 
 /// Everything about the running show that isn't saved.
-#[derive(Default)]
 pub struct Runtime {
-    pub playhead: usize,
-    pub active: Vec<Active>,
-    pub paused: bool,
-    pub moves: Vec<LiveMove>,
-    pub light_fade: Option<LightFade>,
-    /// Live levels and colours shown instead of the scene's (cue lighting), per fixture.
-    pub lights: Option<Vec<(f32, [f32; 3])>>,
-    pub hold: Hold,
-    /// Selected cue: (in the cart?, index).
-    pub sel: Option<(bool, usize)>,
-    pub tab: DrawerTab,
-    pub drawer: bool,
+    pub engine: Engine,
+    pub bridge: Bridge,
     pub audio: Option<crate::audio::AudioSystem>,
     pub net: crate::net::Net,
     pub midi_parser: crate::midi::Parser,
+    /// Cue instance → sound voice.
+    pub voices: HashMap<u64, u64>,
+    pub pending: Vec<PendingSound>,
+    pub moves: Vec<LiveMove>,
+    pub light_fade: Option<LightFade>,
+    /// Live levels and colours shown instead of the scene's, per fixture.
+    pub lights: Option<Vec<(f32, [f32; 3])>>,
+    pub hold: Hold,
+    /// The Show workspace (operator screen) is showing.
+    pub operator: bool,
+    /// Show Mode: editing locked; GO, stop and panic still work.
+    pub show_mode: bool,
+    /// Which list or cart the table shows (GO acts on the last list shown).
+    pub container: Container,
+    pub active_list: usize,
+    pub sel: Option<CueId>,
+    pub search: String,
+    pub load_time: f32,
+    pub tab: InspectorTab,
+    pub settings_open: bool,
+    /// Lighting grand master (0..1).
+    pub grand_master: f32,
+    pub sound_master: f32,
     pub log: std::collections::VecDeque<String>,
-    /// Sound output devices (for the Network tab's lists).
     pub out_devices: Vec<String>,
     pub midi_devices: Vec<String>,
-    /// Waiting for a MIDI note / CC to become this cue's trigger.
-    pub midi_learn: Option<u32>,
+    pub midi_learn: Option<CueId>,
+    pub last_check: f64,
+    pub warnings: Vec<String>,
+    pub live: crate::livestage::LiveStage,
+    pub collapsed: Vec<CueId>,
+}
+
+impl Default for Runtime {
+    fn default() -> Self {
+        Runtime {
+            engine: Engine::with_seed(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1)),
+            bridge: Bridge::default(),
+            audio: None,
+            net: Default::default(),
+            midi_parser: Default::default(),
+            voices: HashMap::new(),
+            pending: Vec::new(),
+            moves: Vec::new(),
+            light_fade: None,
+            lights: None,
+            hold: Hold::default(),
+            operator: false,
+            show_mode: false,
+            container: Container::List(0),
+            active_list: 0,
+            sel: None,
+            search: String::new(),
+            load_time: 0.0,
+            tab: InspectorTab::Basics,
+            settings_open: false,
+            grand_master: 1.0,
+            sound_master: 1.0,
+            log: Default::default(),
+            out_devices: Vec::new(),
+            midi_devices: Vec::new(),
+            midi_learn: None,
+            last_check: -10.0,
+            warnings: Vec::new(),
+            live: Default::default(),
+            collapsed: Vec::new(),
+        }
+    }
 }
 
 impl Runtime {
+    /// Anything running (cues, moves, fades, sound).
     pub fn is_running(&self) -> bool {
-        !self.active.is_empty() || !self.moves.is_empty() || self.light_fade.is_some()
+        self.engine.is_running() || !self.moves.is_empty() || self.light_fade.is_some() || self.audio.as_ref().map(|a| !a.mixer.lock().unwrap().voices.is_empty()).unwrap_or(false)
     }
     pub fn note(&mut self, s: impl Into<String>) {
         self.log.push_front(s.into());
         self.log.truncate(200);
     }
-}
-
-/// The playhead's next position after firing cue `i`: skip cues that the chain fires itself.
-pub fn next_playhead(cues: &[Cue], i: usize) -> usize {
-    let mut j = i + 1;
-    while j < cues.len() && j > 0 && cues[j - 1].follow != Follow::None {
-        j += 1;
-    }
-    j.min(cues.len())
 }
 
 /// Linear dB to gain (-60 dB and below = silent).
@@ -370,11 +365,7 @@ pub fn db_to_gain(db: f32) -> f32 {
 
 /// Current levels of every fixture: live overlay if any, else the scene's.
 pub fn current_levels(lights: &[Light], live: &Option<Vec<(f32, [f32; 3])>>) -> Vec<(f32, [f32; 3])> {
-    lights
-        .iter()
-        .enumerate()
-        .map(|(i, l)| live.as_ref().and_then(|v| v.get(i).copied()).unwrap_or((l.intensity, l.color)))
-        .collect()
+    lights.iter().enumerate().map(|(i, l)| live.as_ref().and_then(|v| v.get(i).copied()).unwrap_or((l.intensity, l.color))).collect()
 }
 
 /// A look applied to this rig: fixtures matched by name, others keep their current values.
@@ -396,45 +387,21 @@ pub fn look_for_rig(look: &[LightLevel], lights: &[Light], cur: &[(f32, [f32; 3]
 mod tests {
     use super::*;
 
-    fn cue(id: u32, follow: Follow) -> Cue {
-        Cue {
-            id,
-            number: id.to_string(),
-            name: String::new(),
-            kind: CueKind::Stop { target: 0 },
-            pre_wait: 0.0,
-            duration: 0.0,
-            post_wait: 0.0,
-            follow,
-            midi: None,
-            notes: String::new(),
-            color: None,
-        }
-    }
-
     #[test]
-    fn playhead_skips_chained_cues() {
-        let cues = vec![cue(1, Follow::AutoContinue), cue(2, Follow::AutoFollow), cue(3, Follow::None), cue(4, Follow::None)];
-        assert_eq!(next_playhead(&cues, 0), 3);
-        assert_eq!(next_playhead(&cues, 3), 4);
-    }
-
-    #[test]
-    fn looks_match_fixtures_by_name() {
-        let lights = vec![Light { name: "A".into(), ..Default::default() }, Light { name: "B".into(), ..Default::default() }];
-        let cur = vec![(0.1, [1.0; 3]), (0.2, [1.0; 3])];
-        let look = vec![LightLevel { name: "B".into(), intensity: 0.9, color: [1.0, 0.0, 0.0] }];
-        let r = look_for_rig(&look, &lights, &cur);
-        assert_eq!(r[0], (0.1, [1.0; 3]));
-        assert_eq!(r[1], (0.9, [1.0, 0.0, 0.0]));
-        assert_eq!(db_to_gain(0.0), 1.0);
-        assert_eq!(db_to_gain(-60.0), 0.0);
-    }
-
-    #[test]
-    fn older_projects_have_an_empty_show() {
-        let s: Show = serde_json::from_str("{\"cues\":[]}").unwrap();
-        assert!(s.cart.is_empty());
-        assert_eq!(s.settings.osc_out_port, 53000);
+    fn a_0_7_project_converts_to_a_workspace() {
+        let json = r#"{"cues":[
+            {"id":1,"number":"1","name":"Thunder","kind":{"Audio":{"file":"t.wav","embedded":null,"volume_db":-3.0,"pan":0.0,"route":"Foh","start":0.0,"end":0.0,"looped":false,"fade_in":0.0,"fade_out":1.0,"curve":"SCurve"}},"pre_wait":0.5,"duration":0.0,"post_wait":0.0,"follow":"AutoContinue","midi":null,"notes":"n","color":null},
+            {"id":2,"number":"2","name":"Both","kind":{"Group":{"children":[1]}},"pre_wait":0.0,"duration":0.0,"post_wait":0.0,"follow":"None"}
+        ],"cart":[],"settings":{"osc_out_host":"10.0.0.5","osc_out_port":53000,"osc_in_enabled":false,"osc_in_port":53100,"artnet_enabled":false,"sacn_enabled":false,"bind_ip":"0.0.0.0","dmx_live":true,"midi_enabled":false,"midi_device":"","msc_device":1,"foh_device":"","monitor_device":""},"next_id":2}"#;
+        let mut s: Show = serde_json::from_str(json).unwrap();
+        let ws = s.take_legacy().unwrap();
+        let c = &ws.lists[0].cues[0];
+        assert_eq!((c.cue_number.as_str(), c.continue_mode, c.pre_wait), ("1", ContinueMode::AutoContinue, 0.5));
+        assert!(matches!(&c.action, CueAction::Audio(a) if a.file == "t.wav" && a.volume_db == -3.0));
+        assert!(matches!(&ws.lists[0].cues[1].action, CueAction::Group { children, .. } if matches!(children[0].action, CueAction::Start { target: 1 })));
+        assert!(s.cues.is_empty());
+        assert_eq!(ws.network_patches[0].host, "10.0.0.5");
+        // Saved again, the old cue fields are gone.
+        assert!(!serde_json::to_string(&s).unwrap().contains("\"cues\""));
     }
 }

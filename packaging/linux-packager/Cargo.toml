@@ -13,3 +13,6 @@ rpm = { version = "0.30", default-features = false, features = ["payload", "gzip
 backhand = { version = "0.25", default-features = false, features = ["zstd", "gzip"] }
 md-5 = "0.10"
 zstd = "0.13"
+
+# Built on its own, not as part of the Stagecraft 3D workspace.
+[workspace]

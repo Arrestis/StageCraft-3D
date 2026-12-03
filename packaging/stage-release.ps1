@@ -11,6 +11,8 @@ New-Item -ItemType Directory -Force $dest | Out-Null
 $files = @(Get-ChildItem dist -File | Where-Object { $_.Name -like "*$version*" -and $_.Name -notlike "*macos*" })
 if ($files.Count -eq 0) { throw "No finished files for $version in dist\ - run packaging\build-all.ps1" }
 foreach ($f in $files) { Copy-Item $f.FullName $dest -Force }
+$manual = Join-Path $root "docs/Stagecraft-3D-Manual.pdf"
+if (Test-Path $manual) { Copy-Item $manual (Join-Path $dest "Stagecraft3D-$version-Manual.pdf") -Force }
 
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $notes = [System.IO.File]::ReadAllText((Join-Path $root "packaging\release-notes.md"), $utf8).Replace("@VERSION@", $version)

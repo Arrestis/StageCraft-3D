@@ -1,12 +1,29 @@
-[package]
-name = "stagecraft_3d"
-version = "0.7.0"
+# Stagecraft 3D is a Cargo workspace:
+#   .                    the desktop app (set design, rigging, lighting, the operator screens)
+#   crates/showcontrol   the show-control / cue-playback engine (no UI code; tested on its own)
+#   tools/manual         makes the PDF manual (cargo run -p stagecraft-manual)
+# Every crate shares the version below; change it with scripts/bump-version.(ps1|sh).
+[workspace]
+members = [".", "crates/showcontrol", "tools/manual"]
+exclude = ["vendor", "packaging/linux-packager"]
+resolver = "2"
+
+[workspace.package]
+version = "0.8.0"
 authors = ["Doug Rumble"]
 edition = "2021"
-description = "Plan and preview theatre sets in 3D inside real venue presets"
-repository = "https://github.com/Arrestis/StageCraft-3D"
-readme = "README.md"
 license = "GPL-3.0-only"
+repository = "https://github.com/Arrestis/StageCraft-3D"
+
+[package]
+name = "stagecraft_3d"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "Plan and preview theatre sets in 3D inside real venue presets"
+repository.workspace = true
+readme = "README.md"
+license.workspace = true
 build = "build.rs"
 
 [[bin]]
@@ -24,6 +41,7 @@ serde_json = "1"
 rayon = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 rfd = "0.15"
+stagecraft-showcontrol = { path = "crates/showcontrol" }
 
 # Audio cue decoding (pure Rust: WAV, MP3, OGG Vorbis, FLAC).
 symphonia = { version = "0.5", default-features = false, features = ["wav", "pcm", "mp3", "ogg", "vorbis", "flac", "adpcm"] }

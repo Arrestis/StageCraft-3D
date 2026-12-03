@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.8.0 – QLab-style show control, Live Stage window, light theme and manual
+
+- **A separate show-control engine** (`crates/showcontrol`): workspaces with several cue
+  lists (each with its own playhead) and cue carts, cues with unique cue numbers, targets,
+  pre-wait, duration, post-wait, continue mode, armed / skip if disarmed, second-trigger
+  policy and notes, and group cues (timeline, playlist with crossfade / loop / shuffle, start
+  first and enter, start first, start random). A deterministic state machine (idle, loaded,
+  pre-wait, running, paused, tailing out, panicked, completed, with broken / warning /
+  disarmed / overridden flags) runs it; broken and disarmed cues keep the chain's timing.
+- **Transport**: GO with double-GO protection, Preview, Audition (sound to the monitor
+  output, stage untouched), Pause / Resume, Panic (fade over the panic time; twice = stop now),
+  Hard stop, Reset and Load to time. New cue types: Start, Goto, Arm, Wait and Memo.
+- **Four-zone operator screen** (Show workspace): masthead with GO, standby cue and notes,
+  search and load-to-time; cue list table with status discs and continue modes, or the cue
+  cart grid; Cue Inspector with Basics, Triggers and type tabs; sidebar with Reset, Pause All,
+  Resume All, Panic, sound and lighting masters, Override Controls, warnings, and the Active
+  Cues progress list.
+- **Edit Mode / Show Mode**: Show Mode locks cue, setting and set editing during a
+  performance; GO, stop, panic and outside control keep working.
+- **Live Stage window**: a second window for a projector or second screen, with its own camera,
+  fullscreen (F11) and borderless (B) modes and optional cue information (I).
+- **OSC bridge** like QLab's: UDP and TCP (SLIP) on port 53000, replies on 53001 (or
+  `/udpReplyPort`), plain-text commands on 53535, View / Edit / Control passcodes, `/listen`
+  updates, `/cueLists` and `/runningCues` queries, and Override Controls for OSC, MIDI, MSC,
+  DMX and sound.
+- **Light and dark themes** (sun / moon button), remembered on this computer.
+- **PDF manual** in plain language (`docs/Stagecraft-3D-Manual.pdf`, also in each release).
+- **Versioned builds**: `scripts/bump-version` keeps every version number in step and starts
+  the changelog; `scripts/check` runs every test, a release build and the manual offline; a new
+  `release.yml` workflow builds and publishes a release when a `v*` tag is pushed.
+- Projects from 0.7 open with their cue list converted.
+
 ## v0.7.0 – show control: cue stack, sound and network
 
 - **Workspaces**: *Set*, *Rig* and *Show* buttons switch between set design, lighting & rigging,

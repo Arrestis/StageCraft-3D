@@ -42,16 +42,27 @@ Free and open-source software under the GNU GPL v3.
   machine (beams show up more in haze) and PA speakers, each clamped to a bar, boom, truss or
   stand, with DMX universe, address and channel, gel (Lee numbers), gobo (projected in the
   preview) and focus notes.
-- **Show control** – a QLab-style cue stack (Space = GO, P = pause, Esc = panic) with audio,
-  fade, stage (scene changes, fly bars, curtains, revolve, lifts, winches), lighting-look,
-  group, stop and network (OSC) cues, pre- and post-waits, auto-continue / auto-follow, and a
-  cue cart of spot-effect pads. Sounds (WAV, MP3, OGG, FLAC) play to a Stereo FOH or Stage
-  Monitor output with fades, pan, trims and loops.
-- **Show network (no internet needed)** – Art-Net and sACN input so a lighting desk or PC
-  software (Eos, MagicQ, grandMA3 onPC, QLC+, Lightkey, Daslight) drives the 3D fixtures live;
-  OSC out to QLab, Eos, MultiPlay, SCS or Companion; OSC in so they can fire Stagecraft cues,
-  scenes and fly moves; MIDI notes / CCs and MIDI Show Control; and a Network I/O tab with
-  addresses, universes, a message monitor and test buttons.
+- **Show control (QLab-style)** – a separate show-control engine (`crates/showcontrol`) with
+  workspaces of cue lists (each with its own playhead) and cue carts; audio, fade, stage
+  (scene changes, fly bars, curtains, revolve, lifts, winches), lighting-look, network (OSC),
+  group (timeline, playlist, start first and enter, start first, random), stop, start, goto,
+  arm, wait and memo cues; pre-wait, duration, post-wait, auto-continue / auto-follow, armed /
+  skip if disarmed and second-trigger policies; GO with double-GO protection, Preview,
+  Audition, Pause / Resume, Panic, Hard stop, Reset and Load to time. Sounds (WAV, MP3, OGG,
+  FLAC) play to a Stereo FOH or Stage Monitor output with fades, pan, trims and loops.
+- **Operator screen** – a four-zone layout: masthead (GO, standby cue and notes, search,
+  load-to-time), cue list / cart, Cue Inspector (Basics, Triggers, type tab), and sidebar
+  (Reset, Pause All, Resume All, Panic, masters, Override Controls, warnings) with the Active
+  Cues progress list. **Edit Mode / Show Mode** locks editing during the performance.
+- **Live Stage window** – a second window for a projector or second screen, synchronised with
+  the running show, with fullscreen and borderless modes.
+- **Show network (no internet needed)** – a QLab-style OSC bridge (UDP and TCP on 53000,
+  replies on 53001, plain text on 53535, View / Edit / Control passcodes, `/listen` updates);
+  Art-Net and sACN input so a lighting desk or PC software (Eos, MagicQ, grandMA3 onPC, QLC+,
+  Lightkey, Daslight) drives the 3D fixtures live; OSC out to QLab, Eos, MultiPlay, SCS or
+  Companion; MIDI notes / CCs and MIDI Show Control; Override Controls.
+- **Light and dark themes**, and a plain-language **PDF manual**
+  ([docs/Stagecraft-3D-Manual.pdf](docs/Stagecraft-3D-Manual.pdf)).
 - **DMX patch** – the Patch tab lists every fixture's channel, universe and address, flags
   overlapping addresses, patches new fixtures automatically, and exports or imports the patch
   as a CSV file for ETC Eos, ChamSys MagicQ, QLC+ or your paperwork.
@@ -99,16 +110,21 @@ The build needs Rust stable (targets `x86_64-pc-windows-msvc`, `i686-pc-windows-
 `aarch64-pc-windows-gnullvm`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`), Rust
 nightly with `rust-src` (Windows 7 builds) and the WiX Toolset v5. Zig, llvm-mingw and the
 AppImage runtime are downloaded automatically into `.tools\`.
-## Building and running
+## Building, testing and releasing
 
 You need [Rust](https://www.rust-lang.org/tools/install). Then, in this folder:
 
 ```
-cargo run --release
+cargo run --release                         # run the app
+cargo test --workspace                      # every test, including the show-control state machine
+scripts/check.sh   (or scripts\check.ps1)   # tests + release build + PDF manual, offline
+scripts/bump-version.sh minor               # one version everywhere + a new CHANGELOG section
+cargo run -p stagecraft-manual --release    # rebuild docs/Stagecraft-3D-Manual.pdf
 ```
 
 `--screenshot picture.png` opens the window, draws about 120 frames, saves a picture and exits.
-
+How the show-control engine is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Releasing (local builds, tags, GitHub Actions and `gh` commands): [RELEASING.md](RELEASING.md).
 ## Made with
 
 Rust, [eframe / egui](https://github.com/emilk/egui) for the window and controls, and a small

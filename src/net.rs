@@ -49,6 +49,7 @@ impl Inbox {
 
 pub struct Listener {
     stop: Arc<AtomicBool>,
+    #[allow(dead_code)]
     pub label: String,
 }
 

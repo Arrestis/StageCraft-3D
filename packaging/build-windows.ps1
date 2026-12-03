@@ -74,11 +74,12 @@ foreach ($b in $builds) {
     New-Item -ItemType Directory $stage | Out-Null
     Copy-Item $exe (Join-Path $stage "Stagecraft3D.exe")
     Copy-Item README.md, LICENSE $stage
+    if (Test-Path docs/Stagecraft-3D-Manual.pdf) { Copy-Item docs/Stagecraft-3D-Manual.pdf $stage }
     $zip = Join-Path $Dist "$base-portable.zip"
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
 
-    wix build packaging\windows\stagecraft.wxs -arch $b.WixArch -d "Version=$version" -d "ExePath=$exe" -o (Join-Path $Dist "$base.msi")
+    wix build packaging\windows\stagecraft.wxs -arch $b.WixArch -d "Version=$(($version -split "-")[0])" -d "ExePath=$exe" -o (Join-Path $Dist "$base.msi")
     if ($LASTEXITCODE -ne 0) { throw "wix build failed for $name" }
     Remove-Item (Join-Path $Dist "$base.wixpdb") -ErrorAction SilentlyContinue
 }

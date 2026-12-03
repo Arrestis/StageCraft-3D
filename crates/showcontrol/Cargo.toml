@@ -1,0 +1,16 @@
+[package]
+name = "stagecraft-showcontrol"
+description = "Show-control / cue-playback engine for Stagecraft 3D: workspaces, cue lists, carts, group cues, a deterministic cue state machine and a QLab-style OSC bridge"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "stagecraft_showcontrol"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

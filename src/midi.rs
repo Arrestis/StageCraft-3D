@@ -128,6 +128,7 @@ fn parse_msc(sx: &[u8]) -> Option<MidiEvent> {
 pub struct Input {
     #[allow(dead_code)]
     inner: imp::Port,
+    #[allow(dead_code)]
     pub name: String,
 }
 

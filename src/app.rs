@@ -189,6 +189,14 @@ pub struct App {
     pub show_rt: crate::show::Runtime,
     /// Folder of the project file last opened or saved (sound files are looked for there).
     pub project_dir: Option<std::path::PathBuf>,
+    /// The app icon for extra windows (Live Stage).
+    pub icon_data: Option<std::sync::Arc<egui::IconData>>,
+}
+
+fn load_icon_data() -> Option<std::sync::Arc<egui::IconData>> {
+    let img = image::load_from_memory(include_bytes!("../assets/icon-256.png")).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    Some(std::sync::Arc::new(egui::IconData { rgba: img.into_raw(), width: w, height: h }))
 }
 
 fn load_logo(ctx: &egui::Context) -> Option<egui::TextureHandle> {
@@ -211,12 +219,12 @@ pub fn deg_wrap(a: f32) -> f32 {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, screenshot: Option<String>) -> Self {
-        crate::style::apply(&cc.egui_ctx);
         let venues = venues::presets();
         let venue = venues.iter().find(|v| v.key == "armidale_playhouse").cloned().unwrap_or_else(|| venues[0].clone());
         let project = crate::sample::sample_project(venue);
         let test_mode = screenshot.is_some();
         let prefs = if test_mode { crate::startup::Prefs::default() } else { crate::startup::Prefs::load() };
+        crate::style::apply(&cc.egui_ctx, !prefs.light_mode);
         let splash = (!test_mode && prefs.show_splash).then(|| crate::startup::Splash::new(false));
         let mut app = App {
             project,
@@ -268,6 +276,7 @@ impl App {
             my_venues: if test_mode { Vec::new() } else { crate::venue_lib::load_all() },
             wizard: None,
             show_rt: Default::default(),
+            icon_data: load_icon_data(),
             project_dir: None,
         };
         app.snap_display();
@@ -350,21 +359,44 @@ impl App {
                     "wizard" => app.wizard = Some(crate::wizard::Wizard::new(&app.project.venue, val.parse().unwrap_or(1))),
                     // A truss on a winch, a boom and a tower, with movers, an LED wash, a hazer and a gobo.
                     "demorig" => app.demo_rig(),
-                    // Show control: drawer=list|cart|net, cuesel=<index>, go=<how many GOs>, playhead=<index>.
-                    "drawer" => {
-                        app.show_rt.drawer = true;
-                        app.show_rt.tab = match val {
-                            "cart" => crate::show::DrawerTab::Cart,
-                            "net" => crate::show::DrawerTab::Network,
-                            _ => crate::show::DrawerTab::List,
-                        };
+                    // Show control: show[=cart] (operator screen), cuesel=<row>, go=<how many GOs>,
+                    // tick=<seconds to run the show>, showmode, settings, live (Live Stage, drawn in
+                    // the main window for test pictures), light (light theme).
+                    "show" => {
+                        app.show_rt.operator = true;
+                        app.work_mode = false;
+                        if val == "cart" {
+                            app.show_rt.container = crate::show::Container::Cart(0);
+                        }
                     }
-                    "cuesel" => app.show_rt.sel = val.parse().ok().map(|i| (false, i)),
-                    "playhead" => app.show_rt.playhead = val.parse().unwrap_or(0),
+                    "cuesel" => {
+                        let rows = app.project.workspace.rows(crate::show::Container::List(0));
+                        app.show_rt.sel = val.parse::<usize>().ok().and_then(|i| rows.get(i)).map(|(_, c)| c.id);
+                    }
                     "go" => {
                         for _ in 0..val.parse::<usize>().unwrap_or(1) {
-                            app.go(0.0);
+                            app.go();
+                            let ws = &app.project.workspace;
+                            app.show_rt.engine.tick(ws, 0.35);
                         }
+                    }
+                    "tick" => {
+                        let secs: f64 = val.parse().unwrap_or(1.0);
+                        for _ in 0..(secs * 20.0) as usize {
+                            let ws = &app.project.workspace;
+                            app.show_rt.engine.tick(ws, 0.05);
+                        }
+                    }
+                    "showmode" => app.show_rt.show_mode = true,
+                    "settings" => app.show_rt.settings_open = true,
+                    "live" => {
+                        app.show_rt.live.open = true;
+                        app.show_rt.live.show_info = true;
+                        cc.egui_ctx.set_embed_viewports(true);
+                    }
+                    "light" => {
+                        app.prefs.light_mode = true;
+                        crate::style::apply(&cc.egui_ctx, false);
                     }
                     "startup" => app.show_startup_win = true,
                     "open" => {
@@ -713,18 +745,22 @@ impl App {
 
         egui::Panel::top("top").show(ui, |ui| self.top_bar(ui, now));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
-        if self.show_rt.drawer {
-            egui::Panel::bottom("cue_drawer").resizable(true).default_size(330.0).min_size(180.0).show(ui, |ui| self.cue_drawer(ui, now));
+        if self.show_rt.operator {
+            // Show & Cue Control: the four-zone operator screen.
+            self.operator_ui(ui, now);
+        } else {
+            egui::Panel::left("left").resizable(true).default_size(300.0).min_size(250.0).show(ui, |ui| {
+                self.left_panel(ui, now);
+            });
+            egui::Panel::right("right").resizable(true).default_size(300.0).min_size(250.0).show(ui, |ui| {
+                self.right_panel(ui, now);
+            });
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(10, 11, 14))).show(ui, |ui| {
+                self.viewport(ui, now);
+            });
         }
-        egui::Panel::left("left").resizable(true).default_size(300.0).min_size(250.0).show(ui, |ui| {
-            self.left_panel(ui, now);
-        });
-        egui::Panel::right("right").resizable(true).default_size(300.0).min_size(250.0).show(ui, |ui| {
-            self.right_panel(ui, now);
-        });
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(10, 11, 14))).show(ui, |ui| {
-            self.viewport(ui, now);
-        });
+        self.show_settings_window(&ctx, now);
+        self.live_stage_window(&ctx);
         self.builder_window(&ctx, now);
         self.startup_window(&ctx, now);
         self.about_window(&ctx);
@@ -848,13 +884,12 @@ impl App {
                         p.scenes.push(SceneState { name: "Scene 1".into(), state: venues::fresh_state(&p.venue) });
                     }
                     p.current = p.current.min(p.scenes.len() - 1);
+                    // Stagecraft 0.7 cue lists become a show-control workspace.
+                    crate::show::upgrade(&mut p);
                     self.project = p;
                     self.sel = 0;
+                    self.reset_show();
                     self.project_dir = path.parent().map(|p| p.to_path_buf());
-                    self.panic(now);
-                    self.reset_stage();
-                    self.show_rt.playhead = 0;
-                    self.show_rt.sel = None;
                     self.snap_display();
                     self.apply_cam_preset(self.cam_preset, false, 1.6);
                     self.preload_audio();
@@ -938,21 +973,29 @@ impl App {
         let rstep = if fine { 1.0 } else { self.rot_step };
         // Show control: Space = GO, P = pause / resume, Esc = panic while anything runs.
         let (space, pkey) = ctx.input(|i| (i.key_pressed(egui::Key::Space), i.key_pressed(egui::Key::P) && !i.modifiers.command));
-        if space && !self.project.show.cues.is_empty() {
-            self.go(now);
+        if space && self.project.workspace.lists.iter().any(|l| !l.cues.is_empty()) {
+            self.go();
         }
         if pkey {
-            let p = !self.show_rt.paused;
-            self.pause(p);
-            self.notify(if p { "Paused (P to resume)" } else { "Resumed" }, now);
+            let active = self.show_rt.engine.active();
+            let paused = !active.is_empty() && active.iter().all(|i| i.state == crate::show::CueState::Paused);
+            self.cmd(if paused { crate::show::Command::Resume(None) } else { crate::show::Command::Pause(None) });
+            self.notify(if paused { "Resumed" } else { "Paused (P to resume)" }, now);
         }
+        self.cue_hotkeys(ctx);
         if esc {
-            let sounding = self.show_rt.audio.as_ref().map(|a| !a.mixer.lock().unwrap().voices.is_empty()).unwrap_or(false);
-            if self.show_rt.is_running() || sounding {
+            if self.show_rt.is_running() {
                 self.panic(now);
             }
             self.sel = 0;
             self.aim_mode = false;
+        }
+        // Show Mode: the set can't be changed by the keyboard either.
+        if self.show_rt.show_mode {
+            if f {
+                self.focus_selected();
+            }
+            return;
         }
         let kind = self.sel & OBJ_MASK;
         let idx = (self.sel & !OBJ_MASK) as usize;
@@ -1114,7 +1157,7 @@ impl App {
 
     // ---------------------------------------------------------------- viewport
 
-    fn viewport(&mut self, ui: &mut egui::Ui, now: f64) {
+    pub fn viewport(&mut self, ui: &mut egui::Ui, now: f64) {
         let rect = ui.max_rect();
         self.last_view_rect = rect;
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
@@ -1160,7 +1203,7 @@ impl App {
             let primary = ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary));
             let (bx, by) = to_buf(pos);
             let picked = if self.fb.w == bw && self.fb.h == bh { self.fb.pick(bx as usize, by as usize) } else { 0 };
-            let kind = picked & OBJ_MASK;
+            let kind = if self.show_rt.show_mode { 0 } else { picked & OBJ_MASK };
             let idx = (picked & !OBJ_MASK) as usize;
             self.drag = Some(if !primary {
                 Drag::Pan

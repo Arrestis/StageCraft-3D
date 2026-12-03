@@ -1,0 +1,250 @@
+# Welcome
+
+Stagecraft 3D helps you plan a show before anything is built. You pick a real theatre, put furniture and scenery on the stage, fly bars in and out, light the scene, and then run the whole show from a cue list – sound, lighting, scene changes and messages to other show software – with one GO button.
+
+It works with no internet connection, so you can use it backstage or in a hall with no Wi-Fi. Everything is saved on your own computer.
+
+This manual is for version @version. You don't need to know anything about computers, 3D design or show-control software to follow it.
+
+## What you can do
+
+- Choose one of the built-in theatres, or add your own.
+- Build the set from ready-made furniture and scenery, or make your own pieces.
+- Hang lights, aim them, colour them and patch them to a lighting desk.
+- Save different scenes, such as Act 1 Scene 1 and Act 1 Scene 2.
+- Run the show from a cue list, with a second window for a projector or second screen.
+
+## Getting started
+
+Download Stagecraft 3D from the project's GitHub page and pick the file for your computer: the .msi installer for Windows, the .dmg for a Mac, or the AppImage or package for Linux. Open it like any other program. The start-up screen shows for a few seconds; press any key to skip it.
+
+> Tip: the app opens with a sample production, The Lamplighter's Daughter, so you can try everything straight away. File › New project starts an empty one.
+
+# The screen at a glance
+
+![The set design screen: pieces on the left, the 3D stage in the middle, the inspector on the right](images/after.png)
+
+The top bar has the File menu, the production name and the camera views. Under it are three workspace buttons:
+
+- Set – venue, furniture, scenery and scenes.
+- Rig – lights, rigging and the DMX patch.
+- Show – the operator screen for running the show.
+
+The sun or moon button next to them switches between the dark and light themes. The light theme is easier to read in a bright rehearsal room. Stagecraft remembers your choice.
+
+## Moving around the 3D view
+
+- Drag with the left mouse button to turn around the stage.
+- Drag with the right mouse button to slide the view.
+- Scroll the mouse wheel to zoom.
+- The view buttons jump to the Director (audience) view, a 3/4 overview, the ground plan from above, or the view from either wing.
+
+# Choosing a theatre
+
+Open the Venue tab on the left. Click a theatre in the list to move your set into it. Stagecraft keeps your furniture and rebuilds the fly bars, curtains and lights for that theatre.
+
+![Add new theatre: type in the measurements, or paste a technical specification](images/wizard1.png)
+
+## Adding your own theatre
+
+Click Add new theatre. Give it a name, choose the built-in theatre most like it, then change the measurements on the next pages. If you have the theatre's technical specification, paste the text into the box and press Read measurements – Stagecraft finds the stage width, height, depth, grid height, seats and more for you.
+
+Your theatres are kept in My venues. You can save a theatre with its whole lighting rig, and share it with others as a .venue.json file.
+
+# Building the set
+
+Open the Pieces tab and click any piece to add it to the stage. Drag a piece to move it. Hold Shift while dragging to raise it. The arrow keys nudge it, Q and E turn it, and Delete removes it.
+
+- The inspector on the right changes the selected piece: its size, colour, doors and drawers.
+- Build Custom Piece lets you make your own scenery from boxes, columns, ramps, stairs and doors.
+- Hinged flats can be joined edge to edge and folded like a book flat.
+- Red outlines warn you when a piece is off the stage, in the audience's sightlines, on a curtain line or too tall.
+
+## Flying, curtains and machinery
+
+Click a fly bar or curtain in the 3D view, or in the outliner, to fly it in or out. The height is shown as you go. If the theatre has a revolve, pit lift or stage lift, you can turn or raise it the same way.
+
+## Scenes
+
+The Scenes tab keeps different layouts of the stage, for example the parlour and the garden. Each scene remembers where every piece is, the fly heights, the curtains, the revolve and the lighting. Click a scene to watch the stage change.
+
+# Lights and rigging
+
+![Rigging you add: a truss on a motorised winch, a truss tower, moving lights and haze](images/rig-bb2.png)
+
+Press Rig to open the Lights tab. Add fixtures (spotlights, wash lights, moving heads, haze machines and speakers) and hang them on any bar, boom, truss or stand. Click a light to aim it, colour it, give it a gobo pattern and set its level.
+
+![A gobo pattern projected on the stage](images/gobo.png)
+
+Work Light shows the set evenly lit so you can build it. Cue Lighting shows what your lights really do.
+
+## The DMX patch
+
+![The Patch tab lists every light's channel and DMX address](images/patch.png)
+
+The Patch tab gives every light a channel and a DMX address, and warns you if two lights overlap. You can save the patch as a spreadsheet file (CSV) for a lighting desk such as ETC Eos, ChamSys MagicQ or QLC+.
+
+# Running the show
+
+Press Show to open the operator screen. It has four parts.
+
+![The operator screen: GO and the standby cue at the top, the cue list in the middle, the inspector and active cues on the right, transport on the left](images/operator.png)
+
+- At the top: the big green GO button, the cue on standby with its notes, search, Load to time, the Live Stage window button and Show settings.
+- In the middle: the cue list (or a cue cart), with the 3D stage underneath.
+- On the right: the Cue Inspector, and under it the Active Cues with their progress bars.
+- On the left: Reset, Pause All, Resume All, PANIC, the sound and lighting masters, Edit Mode or Show Mode, Override Controls and any warnings.
+
+## GO
+
+The cue with the arrow is on standby. Press GO, or the Space bar, to start it. The arrow then moves to the next cue. Click any cue to stand by on it instead.
+
+## Cue lists and the cue cart
+
+A cue list runs in order, one GO at a time. You can have more than one cue list, each with its own standby arrow.
+
+![The cue cart: a grid of pads for spot effects](images/cart.png)
+
+A cue cart is a grid of pads for spot effects such as a doorbell or thunder. Click a pad to fire it and click it again to stop it. Carts have no standby arrow and no chains.
+
+## Kinds of cue
+
+- Audio plays a sound file (WAV, MP3, OGG or FLAC), with volume, pan, start and end points, loops and fades.
+- Fade changes the volume, and if you like the speed and pitch, of a sound that is playing.
+- Stage changes to a saved scene and glides fly bars, curtains, the revolve, lifts and winches.
+- Lighting crossfades to a look you recorded.
+- Network sends a message to other show software, such as QLab or a lighting desk.
+- Group holds other cues (see below).
+- Stop, Start, Goto and Arm control other cues. Wait just waits, and Memo is a note.
+
+## Timing
+
+Every cue has three times:
+
+- Pre-wait: how long it waits after GO before it acts.
+- Duration: how long its fade or move takes.
+- Post-wait: used with auto-continue (below).
+
+The Continue mode decides what happens next. Do not continue (Manual) waits for the next GO. Auto-continue starts the next cue when the post-wait ends; the post-wait starts at the same moment as the duration. Auto-follow starts the next cue when this one finishes.
+
+## Group cues
+
+A group holds other cues. Choose how it plays them:
+
+- Timeline – all start together; each cue's pre-wait is its place on the timeline.
+- Playlist – one after another, with an optional crossfade, loop or shuffle.
+- Start first child and enter – GO starts the first cue and the standby arrow moves into the group.
+- Start first child – starts the first cue, which then follows its own continue mode.
+- Start a random child – plays one at random, each once before any repeats.
+
+## Armed, disarmed and broken cues
+
+Untick Armed to disarm a cue. A disarmed cue does nothing, but it keeps its timing so a chain still runs on time. Tick skip when disarmed to jump straight past it instead.
+
+A red cross in the Status column means the cue is broken – for example its sound file is missing. A broken cue also keeps its timing, so it never stops the show. The Warnings list on the left explains each problem.
+
+## Pause, Panic and Reset
+
+- Pause All (or P) freezes everything; Resume All carries on.
+- PANIC (or Esc) fades everything out over the panic time. Press it twice to stop at once.
+- Hard stop stops everything at once but keeps your place.
+- Reset stops everything and puts the standby arrow back at the top.
+
+## Preview and Audition
+
+Preview runs the selected cue on its own: no pre-wait, no chain, and the standby arrow stays where it is. Audition plays only a cue's sound, through the stage monitor or audition output, without changing the stage – handy for checking a sound during a rehearsal.
+
+## Load to time
+
+Type a time next to Load to and press Load. The next GO on that cue starts part-way through, so you can rehearse from the middle of a long sound or fade.
+
+## Second trigger
+
+If you trigger a cue that is already running, its Second trigger setting decides what happens: nothing, fade out, stop, stop at once, stop and start again, or devamp (let a looping sound finish its last loop).
+
+## Edit Mode and Show Mode
+
+Switch to Show Mode for the performance. It locks the cue list, the inspector, the settings and the set so nothing can be changed by accident. GO, stop, panic and outside control still work. Switch back to Edit Mode to make changes.
+
+## The Live Stage window
+
+![The Live Stage window, here showing the standby and running cues](images/live.png)
+
+Press Live Stage window to open a second window that shows the stage exactly as the show has it: the live lighting, scene changes and flying. Drag it to a projector or second screen.
+
+- F11 or F – fullscreen. Esc leaves fullscreen.
+- B – borderless (no window frame).
+- I – show or hide the cue information.
+- Move the mouse to the top of the window for the camera buttons.
+
+## Masters
+
+The Sound master turns all sound up or down. The Lighting grand master dims every light together.
+
+# Connecting other show software
+
+Stagecraft can work with other show equipment on the theatre's network. This needs no internet: only a cable or the theatre's own Wi-Fi. Open Show settings to set it up.
+
+![Show settings: the OSC bridge, patches, MIDI, DMX and the message monitor (light theme)](images/light.png)
+
+## Controlling Stagecraft from outside (OSC)
+
+Tick Listen for OSC. Other programs and devices – QLab, a lighting desk, Bitfocus Companion or a Stream Deck – can then send Stagecraft commands on port 53000. Replies go back on port 53001. A simple plain-text port, 53535, accepts lines such as /go typed by any tool.
+
+- /go – GO. /stop, /pause, /resume, /panic, /reset – as their names say.
+- /cue/5/start – start cue 5. /cue/5/stop, /cue/5/preview, /cue/5/load 12 – and so on.
+- /playhead/5 – stand by on cue 5.
+- /scene/2, /fly/LX_1/height 4.5, /revolve 90 – move the stage.
+- /listen – the device is told whenever a cue starts or finishes.
+
+Passcodes let you decide who may only look (View), who may change cues (Edit) and who may run the show (Control). With no passcodes, everyone may do everything.
+
+## Override Controls
+
+The Override Controls on the left switch whole kinds of input or output off at once – for example OSC in, MIDI in, DMX in or sound out. Use them if something outside starts firing cues by mistake.
+
+## Lighting desks (Art-Net and sACN)
+
+Tick Art-Net or sACN in Show settings, and patch your desk to the same addresses as the Patch tab. Your desk then drives the lights in the 3D view live, including moving lights.
+
+## MIDI and MIDI Show Control
+
+Choose a MIDI input in Show settings. Any cue can be fired by a MIDI note or controller – open the cue's Triggers tab and press Learn, then play the note. MIDI Show Control GO, STOP, RESUME and ALL OFF are understood too.
+
+# Saving and sharing
+
+- File › Save project saves everything – the venue, the set, the scenes, the lights and the cue lists – in one .stagecraft file.
+- Sounds can be kept inside the project file (tick Keep the sound inside the project file), or kept next to it.
+- File › Export PNG saves a picture of the 3D view.
+- Projects made with older versions open as normal; their cues become a cue list.
+
+# Keyboard shortcuts
+
+- Space – GO.
+- P – pause or resume everything.
+- Esc – panic (twice: stop at once). Also deselects.
+- Arrow keys – nudge the selected piece. Page Up / Page Down – raise or lower it.
+- Q / E – turn the selected piece (hold Shift for 1 degree).
+- Delete – remove the selected piece. Ctrl+D – duplicate it.
+- O – open or shut doors, lids and drawers. F – focus the view on the selection.
+- In the Live Stage window: F11 or F fullscreen, B borderless, I cue information.
+
+# When something isn't right
+
+- A cue shows a red cross: read the Warnings list on the left. Usually a sound file has moved – choose it again in the cue's Audio tab.
+- No sound: check the Sound master, Override Controls › Sound out, and Show settings › Audio patch (the speaker button plays a test tone).
+- Another program doesn't respond to a Network cue: check its address and port in Show settings › Network patches, and that OSC out is ticked in Override Controls.
+- Stagecraft doesn't respond to OSC: tick Listen for OSC, and check the green lines under it say it is listening. Another program may already be using port 53000 – choose another port.
+- The view is slow: choose Draft quality at the top right.
+
+# Words used in this manual
+
+- Cue – one thing that happens in the show, such as a sound or a lighting change.
+- GO – the button (or Space bar) that starts the cue on standby.
+- Standby – the next cue, marked with the arrow.
+- Playhead – another name for the standby arrow.
+- Pre-wait / Post-wait – waiting times before a cue acts, and before the next cue starts.
+- Fly bar (batten) – a bar above the stage that scenery, curtains or lights hang from.
+- DMX – the signal lighting desks use to control lights.
+- OSC – a way for show programs to send each other commands over a network.
+- MIDI – a way for music and show equipment to send notes and commands.

@@ -1011,4 +1011,7 @@ pub struct Project {
     /// Cue list, cue cart and show-control settings.
     #[serde(default)]
     pub show: crate::show::Show,
+    /// The show-control workspace: cue lists, cue carts and their settings.
+    #[serde(default)]
+    pub workspace: stagecraft_showcontrol::model::Workspace,
 }
