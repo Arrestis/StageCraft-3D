@@ -23,9 +23,11 @@
 
 pub mod bridge;
 pub mod command;
+pub mod connections;
 pub mod engine;
 pub mod model;
 pub mod osc;
 
 pub use engine::{Command, CueState, Effect, Engine, Event};
+pub use connections::*;
 pub use model::*;

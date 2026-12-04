@@ -208,6 +208,17 @@ pub fn upgrade(p: &mut Project) {
             p.workspace = ws;
         }
     }
+    // 0.8 projects: keep the connections they had switched on.
+    let s = &p.show.settings;
+    let c = &mut p.workspace.connections;
+    if c.mode == stagecraft_showcontrol::connections::ConnectionMode::Local && c.custom.is_empty() && (p.workspace.settings.osc.enabled || s.artnet_enabled || s.sacn_enabled) {
+        c.mode = stagecraft_showcontrol::connections::ConnectionMode::Custom;
+        c.custom_osc = p.workspace.settings.osc.enabled;
+        c.custom_dmx_in = s.artnet_enabled || s.sacn_enabled;
+    }
+    if s.midi_enabled {
+        c.midi = true;
+    }
     if p.workspace.lists.is_empty() {
         p.workspace.lists.push(CueList { id: 1, name: "Main Cue List".into(), cues: Vec::new() });
     }
@@ -304,6 +315,30 @@ pub struct Runtime {
     pub warnings: Vec<String>,
     pub live: crate::livestage::LiveStage,
     pub collapsed: Vec<CueId>,
+    /// DMX output (Art-Net / sACN / USB DMX).
+    pub dmx_out: crate::dmxout::DmxSender,
+    /// Replies from custom endpoints (filled by background sends).
+    pub custom_results: crate::custom::Results,
+    /// Last result per custom endpoint (name → worked?, message).
+    pub custom_status: HashMap<String, (bool, String)>,
+    /// Results of the Venue tab's Test Connection.
+    pub conn_test: Vec<(String, bool, String)>,
+    /// Rehearsal / Live Add Sound: allow adding sound cues while in Show Mode.
+    pub live_add: bool,
+    /// A just-added sound cue being set up in the quick window.
+    pub quick_cue: Option<CueId>,
+    /// The Show Player is in its own window.
+    pub player_detached: bool,
+    /// The detached Show Player's own stage preview.
+    pub player_view: crate::livestage::LiveStage,
+    /// Started with --show-player: the window is only the Show Player.
+    pub standalone: bool,
+    /// Asking before closing while the show runs.
+    pub close_prompt: bool,
+    pub quit_ok: bool,
+    pub help_open: bool,
+    pub help_chapter: usize,
+    pub help_search: String,
 }
 
 impl Default for Runtime {
@@ -339,6 +374,20 @@ impl Default for Runtime {
             warnings: Vec::new(),
             live: Default::default(),
             collapsed: Vec::new(),
+            dmx_out: Default::default(),
+            custom_results: Default::default(),
+            custom_status: HashMap::new(),
+            conn_test: Vec::new(),
+            live_add: false,
+            quick_cue: None,
+            player_detached: false,
+            player_view: crate::livestage::LiveStage { preset: crate::app::CamPreset::Director, ..Default::default() },
+            standalone: false,
+            close_prompt: false,
+            quit_ok: false,
+            help_open: false,
+            help_chapter: 0,
+            help_search: String::new(),
         }
     }
 }
@@ -403,5 +452,58 @@ mod tests {
         assert_eq!(ws.network_patches[0].host, "10.0.0.5");
         // Saved again, the old cue fields are gone.
         assert!(!serde_json::to_string(&s).unwrap().contains("\"cues\""));
+    }
+}
+
+#[cfg(test)]
+mod local_audio_tests {
+    use super::*;
+    use crate::audio::{Mixer, PlayOpts};
+    use std::sync::Arc;
+
+    /// Local sound cues through the real mixer (no network, no device): an auto-follow sound
+    /// starts the next cue when it has played out, and a broken sound keeps the chain's timing.
+    #[test]
+    fn local_sound_cues_sequence_through_the_mixer() {
+        let mut ws = Workspace::default();
+        ws.settings.double_go_protection = 0.0;
+        let mut a = Cue::new(1, "1", "Door", CueAction::Audio(AudioParams { file: "door.wav".into(), ..Default::default() }));
+        a.continue_mode = ContinueMode::AutoFollow;
+        let mut b = Cue::new(2, "2", "Missing", CueAction::Audio(AudioParams { file: "missing.wav".into(), ..Default::default() }));
+        b.duration = 0.5;
+        b.continue_mode = ContinueMode::AutoFollow;
+        let c = Cue::new(3, "3", "After", CueAction::Memo);
+        ws.lists[0].cues = vec![a, b, c];
+        let clip = Arc::new(crate::audio::Clip { data: vec![0.1; 2 * 4800], rate: 48_000, secs: 0.1 });
+        let mut e = Engine::default();
+        e.set_flags(2, Flags { broken: Some("sound file not found".into()), ..Default::default() });
+        let mut m = Mixer::default();
+        let mut voices: HashMap<u64, u64> = HashMap::new();
+        e.command(&ws, Command::Go { list: 0 });
+        let mut buf = vec![0f32; 960];
+        let mut t: f64 = 0.0;
+        let mut started_3 = None;
+        while t < 1.0 {
+            for fx in e.drain_effects() {
+                if let Effect::Start { inst, .. } = fx {
+                    let o = PlayOpts { gain: 1.0, pan: 0.0, route: Route::Foh, start: 0.0, end: 0.0, looped: false, fade_in: 0.0, fade_out: 0.0, curve: Curve::Linear };
+                    voices.insert(inst, m.play(1, clip.clone(), &o));
+                    e.set_length(inst, clip.secs);
+                }
+            }
+            m.render(&[Route::Foh], &mut buf);
+            let done: Vec<u64> = voices.iter().filter(|(_, v)| !m.is_playing(**v)).map(|(i, _)| *i).collect();
+            for i in done {
+                voices.remove(&i);
+                e.action_finished(i);
+            }
+            e.tick(&ws, 0.01);
+            t += 0.01;
+            if started_3.is_none() && e.status(3).0 != CueState::Idle {
+                started_3 = Some(t);
+            }
+        }
+        let s = started_3.expect("the chain reached cue 3");
+        assert!((s - 0.6).abs() < 0.05, "0.1 s of sound + 0.5 s kept by the broken cue, got {s}");
     }
 }

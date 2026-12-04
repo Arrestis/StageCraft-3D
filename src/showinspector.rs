@@ -170,6 +170,7 @@ impl App {
         let ws = &self.project.workspace;
         let others: Vec<(CueId, String, bool)> = ws.all_cues().iter().filter(|c| c.id != id).map(|c| (c.id, c.label(), matches!(c.action, CueAction::Audio(_)))).collect();
         let patches: Vec<NetworkPatch> = ws.network_patches.clone();
+        let endpoints: Vec<String> = ws.connections.custom.iter().map(|e| e.name.clone()).collect();
         let scenes: Vec<String> = self.project.scenes.iter().map(|s| s.name.clone()).collect();
         let battens: Vec<(String, BattenKind)> = self.state().battens.iter().map(|b| (b.name.clone(), b.kind)).collect();
         let winches: Vec<(u32, String)> = self.project.rig.iter().filter(|r| r.kind == RigKind::Winch).map(|r| (r.id, r.name.clone())).collect();
@@ -465,6 +466,18 @@ impl App {
             }
             CueAction::Wait => {
                 ui.label("Waits for its Duration – useful to space out a chain.");
+            }
+            CueAction::Custom { endpoint, message } => {
+                ui.horizontal(|ui| {
+                    ui.label("Endpoint");
+                    egui::ComboBox::from_id_salt("cust_ep").width(200.0).selected_text(if endpoint.is_empty() { "(choose)".to_string() } else { endpoint.clone() }).show_ui(ui, |ui| {
+                        for e in &endpoints {
+                            ui.selectable_value(endpoint, e.clone(), e);
+                        }
+                    });
+                });
+                ui.add(egui::TextEdit::singleline(message).desired_width(f32::INFINITY).hint_text("message, e.g. RELAY 1 ON\\r\\n").font(egui::TextStyle::Monospace));
+                ui.label(RichText::new("Endpoints are set up in the Venue tab › Show Control & Connections. Escapes: \\r \\n \\t \\xNN.").size(11.5).color(Color32::from_gray(150)));
             }
             CueAction::Memo => {
                 ui.label("A note in the cue list. It does nothing when it fires.");

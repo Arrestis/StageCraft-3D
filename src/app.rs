@@ -380,6 +380,21 @@ impl App {
                             app.show_rt.engine.tick(ws, 0.35);
                         }
                     }
+                    // player (detached Show Player, embedded for test pictures), help, connmode=local|network|dmx|custom, liveadd
+                    "player" => {
+                        app.detach_player();
+                        cc.egui_ctx.set_embed_viewports(true);
+                    }
+                    "help" => app.show_rt.help_open = true,
+                    "addsound" => {
+                        app.add_sound_files(vec![std::path::PathBuf::from(val)], 0.0);
+                    }
+                    "tabvenue" => app.tab = LeftTab::Venue,
+                    "liveadd" => app.show_rt.live_add = true,
+                    "connmode" => {
+                        use stagecraft_showcontrol::connections::ConnectionMode as M;
+                        app.project.workspace.connections.mode = match val { "network" => M::Network, "dmx" => M::Dmx, "custom" => M::Custom, _ => M::Local };
+                    }
                     "tick" => {
                         let secs: f64 = val.parse().unwrap_or(1.0);
                         for _ in 0..(secs * 20.0) as usize {
@@ -418,6 +433,13 @@ impl App {
                     _ => {}
                 }
             }
+        }
+        // --show-player: open straight into the Show Player (no set editor needed).
+        if std::env::args().any(|a| a == "--show-player") {
+            app.show_rt.operator = true;
+            app.show_rt.standalone = true;
+            app.work_mode = false;
+            cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Title("Stagecraft 3D – Show Player".into()));
         }
         if let Some(path) = screenshot {
             app.shot = Some(Shot { path, frames: 0, requested: false, crop: None, ppp: 1.0 });
@@ -740,14 +762,15 @@ impl App {
 
         // While the start-up screen shows, a key press only closes it.
         if self.splash.is_none() {
+            self.global_keys(&ctx, now);
             self.keyboard(&ctx, now);
         }
 
         egui::Panel::top("top").show(ui, |ui| self.top_bar(ui, now));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
-        if self.show_rt.operator {
+        if self.show_rt.operator && !self.show_rt.player_detached {
             // Show & Cue Control: the four-zone operator screen.
-            self.operator_ui(ui, now);
+            self.operator_ui(ui, now, false);
         } else {
             egui::Panel::left("left").resizable(true).default_size(300.0).min_size(250.0).show(ui, |ui| {
                 self.left_panel(ui, now);
@@ -761,6 +784,10 @@ impl App {
         }
         self.show_settings_window(&ctx, now);
         self.live_stage_window(&ctx);
+        self.show_player_window(&ctx, now);
+        self.quick_cue_window(&ctx);
+        self.help_window(&ctx);
+        self.close_protection(&ctx);
         self.builder_window(&ctx, now);
         self.startup_window(&ctx, now);
         self.about_window(&ctx);

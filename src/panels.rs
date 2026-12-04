@@ -111,6 +111,10 @@ impl App {
                     ui.close();
                     self.show_startup_win = true;
                 }
+                if ui.button("📖 User & Operator Manual (F1)").clicked() {
+                    ui.close();
+                    self.show_rt.help_open = true;
+                }
                 if ui.button("ℹ About Stagecraft 3D & licence…").clicked() {
                     ui.close();
                     self.show_about = true;
@@ -259,6 +263,8 @@ impl App {
             self.set_venue(v, now);
         }
         self.venue_library_section(ui, now);
+        ui.separator();
+        self.connections_section(ui, now);
         ui.separator();
         let feet = self.feet;
         let v = &mut self.project.venue;

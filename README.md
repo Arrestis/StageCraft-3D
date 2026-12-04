@@ -56,6 +56,15 @@ Free and open-source software under the GNU GPL v3.
   Cues progress list. **Edit Mode / Show Mode** locks editing during the performance.
 - **Live Stage window** – a second window for a projector or second screen, synchronised with
   the running show, with fullscreen and borderless modes.
+- **Local sound and live cue adding** – sound cues play straight from disk through the
+  computer's own audio (no network or other software); **Add Sound Cue** (button, Ctrl+Shift+A or
+  drag-and-drop) adds cues while rehearsing or during the show.
+- **Detachable Show Player** – pop the operator screen out into its own window for another
+  monitor and dock it back without stopping the show; `--show-player` starts straight into it.
+- **Venue connections** – Venue tab › Show Control & Connections: Local, External / Network,
+  DMX (Art-Net / sACN in and out, USB DMX) or Custom, MIDI / MSC, custom UDP / TCP / serial
+  endpoints, status lights and Test Connection.
+- **User & Operator Manual** – inside the app (F1), as [docs/MANUAL.md](docs/MANUAL.md) and as a PDF.
 - **Show network (no internet needed)** – a QLab-style OSC bridge (UDP and TCP on 53000,
   replies on 53001, plain text on 53535, View / Edit / Control passcodes, `/listen` updates);
   Art-Net and sACN input so a lighting desk or PC software (Eos, MagicQ, grandMA3 onPC, QLC+,

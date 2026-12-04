@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.9.0 – live sound cues, detachable Show Player, venue connections
+
+- **Add Sound Cue on the fly**: a masthead button, Ctrl / Cmd + Shift + A, or dropping sound
+  files on any Stagecraft window makes local audio cues (WAV, MP3, OGG, FLAC, AIFF) after the
+  selected cue – numbered in between (3 → 3.1) – or as cart pads, even while the show runs,
+  with a quick set-up window (number, name, waits, continue mode, second trigger, volume,
+  fades, output, loop, notes, Audition). In Show Mode it needs the new **Live Add Sound
+  (rehearsal)** switch; nothing existing can be changed there.
+- **Detachable Show Player**: pop the four-zone Show Player out into its own window (with its
+  own stage view) for a separate monitor, and dock it back – the show never stops. Closing the
+  main window while cues run or while the player is out asks first and can keep the show going.
+  `--show-player` starts straight into the Show Player.
+- **Venue tab › Show Control & Connections**: a per-venue connection mode – Local (no network
+  at all), External / Network (OSC bridge on 53000 / 53001 / 53535 and network cues), DMX
+  (Art-Net / sACN in and out) or Custom – plus MIDI / MSC, status lights and **Test Connection**.
+  The Show Player sidebar shows the matching connection badge.
+- **DMX out**: lighting cues and the grand master drive real fixtures over Art-Net, sACN or an
+  Enttec DMX USB Pro–compatible interface, using the Patch tab's addresses (levels, colour,
+  moving-head pan / tilt).
+- **Custom endpoints and Custom cues**: raw messages (with \r \n \xNN escapes) to relay boards,
+  Arduino bridges, projectors or other software over UDP, TCP or a serial port.
+- **Elapsed and remaining times** for playing cues in the cue list and Active Cues.
+- **Built-in User & Operator Manual** (F1): the full manual inside the app, with chapters and
+  search. The manual is rewritten and expanded (sound cues, live adding, windows, connections,
+  safety, maintainers' release guide) and now also published as `docs/MANUAL.md`.
+- More tests: local sound sequencing through the mixer, cues added mid-show, DMX out
+  round trips, custom endpoints, shared window state and the manual's coverage.
+
 ## v0.8.0 – QLab-style show control, Live Stage window, light theme and manual
 
 - **A separate show-control engine** (`crates/showcontrol`): workspaces with several cue

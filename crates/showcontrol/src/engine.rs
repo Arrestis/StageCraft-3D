@@ -670,7 +670,7 @@ impl Engine {
         let disarmed = !c.armed || f.disarmed;
         let hold_back = x.audition && !(audio || c.is_group());
         x.acting = !broken && !disarmed && !hold_back && !f.overridden;
-        x.host = x.acting && matches!(c.action, CueAction::Audio(_) | CueAction::Stage { .. } | CueAction::Lighting { .. } | CueAction::Network { .. });
+        x.host = x.acting && matches!(c.action, CueAction::Audio(_) | CueAction::Stage { .. } | CueAction::Lighting { .. } | CueAction::Network { .. } | CueAction::Custom { .. });
         let dur = c.duration.max(0.0) as f64;
         x.length = if c.action.is_timed() {
             Some(dur)
@@ -693,7 +693,7 @@ impl Engine {
             return;
         }
         match &c.action {
-            CueAction::Audio(_) | CueAction::Stage { .. } | CueAction::Lighting { .. } | CueAction::Network { .. } => {
+            CueAction::Audio(_) | CueAction::Stage { .. } | CueAction::Lighting { .. } | CueAction::Network { .. } | CueAction::Custom { .. } => {
                 self.effects.push(Effect::Start { inst, cue: c.id, offset, audition });
             }
             CueAction::Fade { target, volume_db, rate, .. } => {
@@ -1252,5 +1252,27 @@ mod tests {
             log
         };
         assert_eq!(trace(), trace());
+    }
+    #[test]
+    fn cues_added_while_the_show_runs_join_the_chain_without_disturbing_it() {
+        let mut a = wait(1, 2.0);
+        a.continue_mode = ContinueMode::AutoFollow;
+        let mut ws = ws_with(vec![a, wait(3, 1.0)]);
+        let mut e = Engine::default();
+        e.command(&ws, Command::Go { list: 0 });
+        run(&mut e, &ws, 1.0);
+        // A sound cue is added live after cue 1, while cue 1 runs.
+        ws.insert_after(Some(1), Container::List(0), Cue::new(2, "1.5", "New sound", CueAction::Audio(AudioParams { file: "door.wav".into(), ..Default::default() })));
+        e.sync(&ws);
+        assert_eq!(e.status(1).0, CueState::Running, "the running cue carries on");
+        run(&mut e, &ws, 1.05);
+        assert_eq!(e.status(2).0, CueState::Running, "auto-follow now reaches the new cue");
+        assert_eq!(e.status(3).0, CueState::Idle);
+        // Custom endpoint cues are carried out by the host.
+        let c = Cue::new(9, "9", "Relay", CueAction::Custom { endpoint: "Relay board".into(), message: "ON\r".into() });
+        ws.lists[0].cues.push(c);
+        e.drain_effects();
+        e.command(&ws, Command::Trigger(9));
+        assert!(matches!(e.drain_effects()[..], [Effect::Start { cue: 9, .. }]));
     }
 }

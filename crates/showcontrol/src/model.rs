@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::connections::ConnectionProfile;
+
 pub type CueId = u32;
 
 /// What happens after a cue in a cue list starts.
@@ -294,6 +296,12 @@ pub enum CueAction {
     Memo,
     /// Waits for its duration (useful in chains).
     Wait,
+    /// Send a raw message to a custom connection endpoint (UDP, TCP or serial / relay bridge).
+    Custom {
+        endpoint: String,
+        #[serde(default)]
+        message: String,
+    },
 }
 
 fn yes() -> bool {
@@ -323,6 +331,7 @@ impl CueAction {
             CueAction::Goto { .. } => "Goto",
             CueAction::Arm { .. } => "Arm",
             CueAction::Memo => "Memo",
+            CueAction::Custom { .. } => "Custom",
             CueAction::Wait => "Wait",
         }
     }
@@ -339,6 +348,7 @@ impl CueAction {
             CueAction::Goto { .. } => "➡",
             CueAction::Arm { .. } => "🔒",
             CueAction::Memo => "📝",
+            CueAction::Custom { .. } => "🔌",
             CueAction::Wait => "⏱",
         }
     }
@@ -351,6 +361,7 @@ impl CueAction {
             CueAction::Audio(a) => Target::File(a.file.clone()),
             CueAction::Fade { target, .. } | CueAction::Stop { target, .. } | CueAction::Start { target } | CueAction::Goto { target } | CueAction::Arm { target, .. } => Target::Cue(*target),
             CueAction::Network { patch, host, port, .. } => Target::Patch(if patch.is_empty() { format!("{host}:{port}") } else { patch.clone() }),
+            CueAction::Custom { endpoint, .. } => Target::Patch(endpoint.clone()),
             CueAction::Stage { scene: Some(s), .. } => Target::Patch(format!("scene {}", s + 1)),
             _ => Target::None,
         }
@@ -596,6 +607,9 @@ pub struct Workspace {
     pub audio_patch: AudioPatch,
     #[serde(default)]
     pub network_patches: Vec<NetworkPatch>,
+    /// How this venue connects: Local, Network, DMX or Custom, DMX output and custom endpoints.
+    #[serde(default)]
+    pub connections: ConnectionProfile,
     #[serde(default)]
     pub next_id: u32,
 }
@@ -610,6 +624,7 @@ impl Default for Workspace {
             settings: WorkspaceSettings::default(),
             audio_patch: AudioPatch::default(),
             network_patches: vec![NetworkPatch { name: "QLab (this computer)".into(), host: "127.0.0.1".into(), port: 53000 }],
+            connections: ConnectionProfile::default(),
             next_id: 2,
         }
     }

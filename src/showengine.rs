@@ -181,10 +181,30 @@ impl App {
 
     pub fn show_frame(&mut self, ctx: &egui::Context, dt: f32, now: f64) {
         self.net_poll(now);
-        // OSC bridge (QLab-style): commands, queries, edits.
+        // OSC bridge (QLab-style): on only when the venue's connection mode allows it.
+        let eff = self.connections_live();
         if !self.test_mode {
-            let s = self.project.workspace.settings.osc.clone();
+            let mut s = self.project.workspace.settings.osc.clone();
+            s.enabled = eff.osc;
             self.show_rt.bridge.apply(&s);
+        }
+        // DMX out: the rig's live levels to real fixtures.
+        if eff.dmx_out && !self.test_mode {
+            let u = self.dmx_universes();
+            let cfg = self.project.workspace.connections.dmx_out.clone();
+            self.show_rt.dmx_out.tick(&cfg, &u, now, false);
+        }
+        // Results from custom endpoints.
+        let results: Vec<(String, bool, String)> = std::mem::take(&mut *self.show_rt.custom_results.lock().unwrap());
+        for (name, ok, msg) in results {
+            self.show_rt.net.logline(now, "OUT", format!("{name}: {}{msg}", if ok { "" } else { "FAILED " }));
+            if !ok {
+                self.show_rt.note(format!("{name}: {msg}"));
+            }
+            if let Some(t) = self.show_rt.conn_test.iter_mut().find(|t| t.0 == name) {
+                *t = (name.clone(), ok, msg.clone());
+            }
+            self.show_rt.custom_status.insert(name, (ok, msg));
         }
         let list = self.show_rt.active_list;
         let show_mode = self.show_rt.show_mode;
@@ -247,8 +267,35 @@ impl App {
         }
     }
 
+    /// Which connections the venue's connection mode switches on right now.
+    pub fn connections_live(&self) -> stagecraft_showcontrol::connections::Effective {
+        let s = &self.project.show.settings;
+        self.project.workspace.connections.effective(s.artnet_enabled || s.sacn_enabled)
+    }
+
+    /// The rig's live levels (cue lighting, grand master) as DMX universes.
+    pub fn dmx_universes(&self) -> crate::dmxout::Universes {
+        let shown = self.shown_project();
+        let p = shown.as_ref().unwrap_or(&self.project);
+        let st = &p.scenes[p.current.min(p.scenes.len() - 1)].state;
+        let pos: Vec<_> = st.lights.iter().map(|l| crate::scene::light_pos(l, &st.battens, &p.rig, &self.disp)).collect();
+        crate::dmxout::universes(&st.lights, &pos)
+    }
+
+    /// Send a custom cue's message (background thread).
+    pub fn send_custom(&mut self, endpoint: &str, message: &str, now: f64) {
+        match self.project.workspace.connections.custom.iter().find(|e| e.name == endpoint).cloned() {
+            Some(ep) => {
+                self.show_rt.net.logline(now, "OUT", format!("{} ← {}", ep.name, message));
+                crate::custom::send(&ep, message, &self.show_rt.custom_results);
+            }
+            None => self.show_rt.note(format!("No custom endpoint called \"{endpoint}\"")),
+        }
+    }
+
     /// Flag cues that can't run (broken) or look wrong (warnings) for the engine and the list.
     fn check_cues(&mut self) {
+        let eff = self.connections_live();
         let ws = &self.project.workspace;
         let ov = ws.settings.overrides.clone();
         let dups = ws.duplicate_numbers();
@@ -278,8 +325,12 @@ impl App {
                     } else if !patch.is_empty() && !ws.network_patches.iter().any(|p| &p.name == patch) {
                         f.broken = Some(format!("no network patch \"{patch}\""));
                     }
-                    f.overridden = !ov.osc_out;
+                    f.overridden = !ov.osc_out || !eff.network_cues;
                 }
+                CueAction::Custom { endpoint, .. } => match ws.connections.custom.iter().find(|e| &e.name == endpoint) {
+                    None => f.broken = Some(format!("no custom endpoint \"{endpoint}\" (Venue tab › Show Control & Connections)")),
+                    Some(e) => f.overridden = !eff.custom || !e.enabled || !ov.osc_out,
+                },
                 CueAction::Group { children, .. } if children.is_empty() => f.warning = Some("empty group".into()),
                 CueAction::Lighting { look } if look.is_empty() => f.warning = Some("no look recorded".into()),
                 _ => {}
@@ -352,6 +403,10 @@ impl App {
                                     self.show_rt.note(format!("{}: couldn't send ({e})", c.label()));
                                 }
                             }
+                        }
+                        CueAction::Custom { endpoint, message } => {
+                            let (e, m) = (endpoint.clone(), message.clone());
+                            self.send_custom(&e, &m, now);
                         }
                         _ => {}
                     }
@@ -518,6 +573,13 @@ impl App {
         // OSC in is the workspace's OSC bridge now; this listener stays off.
         let mut s = self.project.show.settings.clone();
         s.osc_in_enabled = false;
+        // The venue's connection mode decides what listens.
+        let eff = self.connections_live();
+        if !eff.dmx_in {
+            s.artnet_enabled = false;
+            s.sacn_enabled = false;
+        }
+        s.midi_enabled = eff.midi;
         if !self.test_mode {
             self.show_rt.net.apply(&s, &universes);
         }
@@ -627,7 +689,7 @@ impl App {
     /// desk), if that differs from the saved scene.
     pub fn shown_project(&self) -> Option<Project> {
         let s = &self.project.show.settings;
-        let dmx = s.dmx_live && (s.artnet_enabled || s.sacn_enabled) && self.project.workspace.settings.overrides.dmx_in;
+        let dmx = s.dmx_live && self.connections_live().dmx_in && self.project.workspace.settings.overrides.dmx_in;
         let inbox = if dmx { Some(self.show_rt.net.inbox.lock().unwrap()) } else { None };
         let have_dmx = inbox.as_ref().map(|ib| !ib.universes.is_empty()).unwrap_or(false);
         let gm = self.show_rt.grand_master;

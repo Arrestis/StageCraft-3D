@@ -158,3 +158,74 @@ and borderless (B) toggles, optional cue information (I).
 - `.github/workflows/release.yml` – on a `v*` tag: tests, Windows / Linux / Mac builds, manual,
   release created or completed. `publish-release.yml` publishes a pushed `releases/v*` folder.
   See RELEASING.md for the exact git and gh commands.
+
+## v0.9.0 additions
+
+### Local, non-network audio
+
+```
+Audio cue ──Effect::Start──► showengine.rs ──► audio::AudioSystem
+                                 │                 ├── decode: Symphonia (WAV, MP3, OGG, FLAC, AIFF) on a background thread,
+                                 │                 │   cached per file (or per embedded sound)
+                                 │                 ├── Mixer: any number of voices, per-cue gain, pan, route (FOH / Monitor),
+                                 │                 │   trims, loops, fade curves, speed, master gain, peak meters
+                                 │                 └── output: the OS's own audio service – Windows waveOut (Win 7+),
+                                 │                     PulseAudio / PipeWire (loaded at run time), macOS Audio Queue
+                                 └── engine.set_length(inst) / engine.action_finished(inst) when a voice ends
+```
+
+No network sockets are involved. Stagecraft is a native eframe / egui program (not Tauri):
+file dialogs are the operating system's own, through `rfd`; sound is decoded with Symphonia and
+mixed by Stagecraft's own mixer, which talks to each OS's audio API directly (instead of
+`rodio` / `cpal`) so the same single program cross-compiles for every platform without extra
+system libraries. Sound files are referenced by path (looked for next to the project file when
+moved) or embedded in the `.stagecraft` file as base64.
+
+### Live cue insertion
+
+`App::add_sound_files` (Add Sound Cue button, Ctrl/Cmd+Shift+A, files dropped on any window)
+creates `audio` cues with `Workspace::insert_after` – after the selected cue, else the standby
+cue – numbered between neighbours (3 → 3.1, 3.2) or as cart pads, then calls `Engine::sync`.
+The engine looks up `next_sibling` at the moment a chain continues, so a cue inserted while the
+show runs joins the chain naturally and running instances are never touched (tested in
+`engine::tests::cues_added_while_the_show_runs_join_the_chain_without_disturbing_it`).
+In Show Mode, insertion needs the **Live Add Sound (rehearsal)** switch; edits to existing cues
+stay locked while GO / Pause / Resume / Panic / Hard Stop / Reset always work.
+
+### Windows: main, detachable Show Player, Live Stage
+
+```
+one process, one App (engine, mixer, network, DMX)
+├── main window (root viewport)    set editor, or the docked Show Player
+├── Show Player (immediate viewport "stagecraft_show_player")   operator_ui(detached = true)
+│        with its own stage view (LiveStage "player_view")
+└── Live Stage (immediate viewport "stagecraft_live_stage")      its own camera and framebuffer
+```
+
+All windows render from the same `App` state in the same frame, so they can't drift apart
+(`livestage::snapshot` is the shared read-out; tested in
+`livestage::tests::every_window_sees_the_same_show`). Detaching and docking only change which
+viewport draws `operator_ui`; the engine keeps ticking. Closing the main window while cues run or
+while the player is detached raises a show-protection prompt (keep running = minimise the main
+window; or hard-stop and quit). `--show-player` starts straight into the Show Player.
+
+### Venue connection profiles
+
+`connections::ConnectionProfile` (saved in `Workspace.connections`):
+
+| Field | |
+|---|---|
+| `mode` | `local` · `network` · `dmx` · `custom` |
+| `customOsc`, `customDmxIn` | Custom mode switches |
+| `midi` | MIDI / MSC in (any mode) |
+| `dmxOut` | `enabled`, `protocol` (`art_net` · `sacn` · `usb_dmx`), `dest`, `usbPort`, `rate` |
+| `custom` | `CustomEndpoint { name, kind (udp · tcp · serial), address, port, enabled, testMessage }` |
+
+`ConnectionProfile::effective()` turns the profile into what actually runs (OSC bridge, network
+cues, DMX in, DMX out, custom endpoints, MIDI). Local mode opens no sockets at all and flags
+network / custom cues as `overridden`. DMX out (`dmxout.rs`) builds Art-Net ArtDmx, E1.31 and
+Enttec DMX USB Pro frames from the live, grand-mastered rig using the same channel layouts as
+DMX in (round-trip tested); custom endpoints (`custom.rs`) send raw messages over UDP, TCP or a
+serial device on a background thread. The Venue tab's **Show Control & Connections** section
+shows a status light per connection and a **Test Connection** button; the Show Player's sidebar
+shows the matching badge.

@@ -351,6 +351,33 @@ fn main() {
     let out = root.join("docs/Stagecraft-3D-Manual.pdf");
     write_pdf(&doc, &out, version).expect("can't write the PDF");
     println!("Wrote {} ({} pages, {} pictures)", out.display(), doc.pages.len(), doc.images.len());
+    let md = root.join("docs/MANUAL.md");
+    std::fs::write(&md, markdown(&src, version)).expect("can't write MANUAL.md");
+    println!("Wrote {}", md.display());
+}
+
+/// The same manual as Markdown (docs/MANUAL.md), for reading on GitHub.
+fn markdown(src: &str, version: &str) -> String {
+    let mut out = format!("<!-- Made by tools/manual from docs/manual/manual.txt – edit that file, then run: cargo run -p stagecraft-manual --release -->\n\n# Stagecraft 3D – User & Operator Manual\n\nVersion {version} · by Doug Rumble · also as a [PDF](Stagecraft-3D-Manual.pdf) and inside the app (F1).\n\n");
+    for raw in src.lines() {
+        let line = raw.trim_end().replace("@version", version);
+        let t = line.trim_start();
+        if let Some(h) = t.strip_prefix("# ") {
+            out.push_str(&format!("\n## {h}\n"));
+        } else if let Some(h) = t.strip_prefix("## ") {
+            out.push_str(&format!("\n### {h}\n"));
+        } else if let Some(tip) = t.strip_prefix("> ") {
+            out.push_str(&format!("> {tip}\n"));
+        } else if t.starts_with("![") {
+            out.push_str(&t.replace("](images/", "](manual/images/"));
+            out.push('\n');
+        } else {
+            // Keep backslash escapes (\r, \xNN) visible on GitHub.
+            out.push_str(&line.replace('\\', "\\\\"));
+            out.push('\n');
+        }
+    }
+    out
 }
 
 #[cfg(test)]

@@ -75,7 +75,7 @@ impl App {
 
     // ------------------------------------------------------------------ layout
 
-    pub fn operator_ui(&mut self, ui: &mut Ui, now: f64) {
+    pub fn operator_ui(&mut self, ui: &mut Ui, now: f64, detached: bool) {
         egui::Panel::top("masthead").show(ui, |ui| self.masthead(ui, now));
         egui::Panel::left("show_side").resizable(true).default_size(230.0).min_size(200.0).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("side").auto_shrink([false, false]).show(ui, |ui| self.sidebar(ui, now));
@@ -89,7 +89,13 @@ impl App {
         egui::CentralPanel::default().show(ui, |ui| {
             let h = ui.available_height() * 0.42;
             egui::Panel::bottom("stage_preview").resizable(true).default_size(h).min_size(120.0).frame(egui::Frame::NONE.fill(Color32::from_rgb(10, 11, 14))).show(ui, |ui| {
-                self.viewport(ui, now);
+                if detached {
+                    // The player window has its own stage view (the main window keeps the editor's).
+                    let r = ui.max_rect();
+                    self.paint_view(ui, r, true);
+                } else {
+                    self.viewport(ui, now);
+                }
             });
             egui::CentralPanel::default().show(ui, |ui| self.cue_table(ui, now));
         });
@@ -148,15 +154,38 @@ impl App {
                     }
                 });
             });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(RichText::new("⚙ Show settings").size(14.0)).on_hover_text("OSC bridge, patches, DMX and MIDI").clicked() {
-                    self.show_rt.settings_open = !self.show_rt.settings_open;
-                }
-                let live = self.show_rt.live.open;
-                if ui.add(egui::Button::new(RichText::new(if live { "📺 Close Live Stage" } else { "📺 Live Stage window" }).size(14.0)).selected(live)).on_hover_text("A second window showing the live stage – drag it to a projector or second screen").clicked() {
-                    self.show_rt.live.open = !live;
-                }
-                self.mode_toggle(ui);
+            ui.add_space(8.0);
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    let can_add = !self.show_rt.show_mode || self.show_rt.live_add;
+                    let add = egui::Button::new(RichText::new("➕🔊 Add Sound Cue").size(14.0).strong()).fill(Color32::from_rgb(40, 110, 160));
+                    if ui.add_enabled(can_add, add).on_hover_text("Choose sound files and add them as cues after the selected cue (Ctrl+Shift+A, or drop files on the window). Works while the show runs.").on_disabled_hover_text("Show Mode: switch on Live Add Sound in the sidebar to add sound cues during the show").clicked() {
+                        self.pick_and_add_sounds(now);
+                    }
+                    if !self.show_rt.standalone {
+                        let det = self.show_rt.player_detached;
+                        if ui.add(egui::Button::new(RichText::new(if det { "⤓ Dock Show Player" } else { "⧉ Detach Show Player" }).size(14.0)).selected(det)).on_hover_text("Pop the Show Player out into its own window (for another monitor), or put it back. The show keeps running.").clicked() {
+                            if det {
+                                self.dock_player();
+                            } else {
+                                self.detach_player();
+                            }
+                        }
+                    }
+                    let live = self.show_rt.live.open;
+                    if ui.add(egui::Button::new(RichText::new(if live { "📺 Close Live Stage" } else { "📺 Live Stage window" }).size(14.0)).selected(live)).on_hover_text("A second window showing the live stage – drag it to a projector or second screen").clicked() {
+                        self.show_rt.live.open = !live;
+                    }
+                });
+                ui.horizontal(|ui| {
+                    self.mode_toggle(ui);
+                    if ui.button(RichText::new("⚙ Show settings").size(14.0)).on_hover_text("OSC bridge, patches, DMX and MIDI").clicked() {
+                        self.show_rt.settings_open = !self.show_rt.settings_open;
+                    }
+                    if ui.button(RichText::new("❓ Manual").size(14.0)).on_hover_text("User & Operator Manual (F1)").clicked() {
+                        self.show_rt.help_open = true;
+                    }
+                });
             });
         });
         ui.add_space(4.0);
@@ -217,7 +246,11 @@ impl App {
         ui.separator();
         heading(ui, "Mode");
         self.mode_toggle(ui);
+        ui.checkbox(&mut self.show_rt.live_add, "Live Add Sound (rehearsal)").on_hover_text("Allows adding new sound cues in Show Mode. Nothing that exists can be changed or deleted.");
         ui.label(RichText::new(if self.show_rt.show_mode { "Editing is locked. GO, stop, panic and outside control still work." } else { "You can change cues. Switch to Show Mode for the performance." }).size(11.0).color(Color32::from_gray(140)));
+        ui.separator();
+        heading(ui, "Connection");
+        self.connection_badge(ui);
         ui.separator();
         heading(ui, "Override Controls");
         let ov = &mut self.project.workspace.settings.overrides;
@@ -268,12 +301,12 @@ impl App {
         let mut act: Option<(CueId, u8)> = None;
         egui::ScrollArea::vertical().id_salt("active").auto_shrink([false, false]).show(ui, |ui| {
             for (cue, label, audio, state, p, t, len, preview) in rows {
+                let time = match len {
+                    Some(l) => format!("{} / {}   −{}", mmss(t), mmss(l), mmss((l - t).max(0.0))),
+                    None => mmss(t),
+                };
                 egui::Frame::group(ui.style()).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        let time = match len {
-                            Some(l) => format!("{} / {}", mmss(t), mmss(l)),
-                            None => mmss(t),
-                        };
                         let phase = match state {
                             CueState::PreWait => " (pre-wait)",
                             CueState::Paused => " (paused)",
@@ -281,7 +314,7 @@ impl App {
                             CueState::Panicked => " (panic)",
                             _ => "",
                         };
-                        ui.label(RichText::new(format!("{}Cue {label} – {time}{phase}", if preview { "👁 " } else { "" })).strong());
+                        ui.label(RichText::new(format!("{}Cue {label}{phase}", if preview { "👁 " } else { "" })).strong());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.small_button("✖").on_hover_text("Hard stop").clicked() {
                                 act = Some((cue, 0));
@@ -304,7 +337,7 @@ impl App {
                         CueState::Paused => Color32::from_rgb(220, 140, 50),
                         _ => GO_GREEN,
                     };
-                    ui.add(egui::ProgressBar::new(p).fill(color).show_percentage().desired_height(14.0));
+                    ui.add(egui::ProgressBar::new(p).fill(color).text(RichText::new(format!("{time}   ({:.0}%)", p * 100.0)).color(Color32::WHITE)).desired_height(16.0));
                 });
             }
         });
@@ -378,6 +411,7 @@ impl App {
             }
             CueAction::Start { target } | CueAction::Goto { target } => name_of(*target),
             CueAction::Arm { target, arm } => format!("{} {}", if *arm { "arm" } else { "disarm" }, name_of(*target)),
+            CueAction::Custom { endpoint, message } => format!("{endpoint} ← {message}"),
             CueAction::Memo | CueAction::Wait => String::new(),
         }
     }
@@ -535,10 +569,15 @@ impl App {
                     ui.label(self.describe(c));
                     let secs = |s: f32| if s > 0.0 { mmss(s as f64) } else { "–".into() };
                     ui.label(secs(c.pre_wait));
-                    let dur = match &c.action {
+                    let live_t = self.show_rt.engine.active().iter().find(|i| i.cue == c.id && !i.preview && matches!(i.state, CueState::Running | CueState::Paused | CueState::TailingOut)).map(|i| (i.run_t, i.length));
+                    let dur = if let Some((t, Some(l))) = live_t {
+                        format!("{} / −{}", mmss(t), mmss((l - t).max(0.0)))
+                    } else {
+                        match &c.action {
                         CueAction::Audio(a) => self.audio_len(c.id, a).map(|s| mmss(s as f64)).unwrap_or("…".into()),
                         a if a.is_timed() => secs(c.duration),
                         _ => "–".into(),
+                    }
                     };
                     ui.label(dur);
                     ui.label(secs(c.post_wait));
@@ -642,6 +681,7 @@ impl App {
             ("➡ Goto (move the playhead)", CueAction::Goto { target: 0 }, "Goto"),
             ("🔒 Arm / disarm a cue", CueAction::Arm { target: 0, arm: true }, "Arm"),
             ("⏱ Wait", CueAction::Wait, "Wait"),
+            ("🔌 Custom (raw UDP / TCP / serial message)", CueAction::Custom { endpoint: self.project.workspace.connections.custom.first().map(|e| e.name.clone()).unwrap_or_default(), message: "GO\\r\\n".into() }, "Custom trigger"),
             ("📝 Memo", CueAction::Memo, "Memo"),
         ] {
             if ui.button(label).clicked() {
