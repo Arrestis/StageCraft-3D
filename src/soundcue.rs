@@ -123,6 +123,25 @@ impl App {
         if esc && self.show_rt.is_running() {
             self.panic(now);
         }
+        if self.back_key_pressed(ctx, true) {
+            self.lighting_back(now);
+        }
+    }
+
+    /// The Lighting Back key (Backspace and / or Shift+Left, as set in Show settings).
+    /// `shift_left` = whether Shift+Left may count here (not where it nudges set pieces).
+    pub fn back_key_pressed(&self, ctx: &egui::Context, shift_left: bool) -> bool {
+        use stagecraft_showcontrol::model::BackKey;
+        let k = self.project.workspace.settings.light_back_key;
+        ctx.input(|i| {
+            let bs = i.key_pressed(egui::Key::Backspace) && !i.modifiers.command && !i.modifiers.alt;
+            let sl = shift_left && i.modifiers.shift && !i.modifiers.command && i.key_pressed(egui::Key::ArrowLeft);
+            match k {
+                BackKey::Both => bs || sl,
+                BackKey::Backspace => bs,
+                BackKey::ShiftLeft => sl,
+            }
+        })
     }
 
     /// Keys and drops for every window: dropped sound files, Ctrl+Shift+A, F1.
@@ -145,10 +164,11 @@ impl App {
             self.show_rt.quick_cue = None;
             return;
         }
-        let len = match self.project.workspace.find(id).map(|c| c.action.clone()) {
-            Some(CueAction::Audio(a)) => self.audio_len(id, &a),
-            _ => None,
+        let len = match self.project.workspace.find(id).and_then(|c| c.action.audio().cloned()) {
+            Some(a) => self.audio_len(id, &a),
+            None => None,
         };
+        let look_now = self.record_look();
         let mut open = true;
         let mut done = false;
         let mut preview = false;
@@ -191,7 +211,31 @@ impl App {
                 ui.label("Armed");
                 ui.checkbox(&mut c.armed, "");
                 ui.end_row();
-                if let CueAction::Audio(a) = &mut c.action {
+                ui.label("On the next GO");
+                ui.vertical(|ui| {
+                    ui.radio_value(&mut c.keep_audio_playing, true, "Keep audio playing");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut c.keep_audio_playing, false, "Stop (fade out)");
+                        if !c.keep_audio_playing {
+                            ui.add(egui::DragValue::new(&mut c.stop_fade_duration).speed(0.05).range(0.0..=60.0).suffix(" s"));
+                        }
+                    });
+                });
+                ui.end_row();
+                ui.label("Lights too");
+                let mut linked = c.action.is_linked();
+                if ui.checkbox(&mut linked, "Link: fade to the look showing now").on_hover_text("One GO plays this sound and fades the lights (a linked sound + lighting cue)").changed() {
+                    let audio = c.action.audio().cloned().unwrap_or_default();
+                    if linked {
+                        c.action = CueAction::LinkedAudioLighting { audio, look: look_now.clone(), sound_offset: 0.0, light_offset: 0.0, light_fade: 3.0 };
+                        c.link_mode = stagecraft_showcontrol::model::LinkMode::Linked;
+                    } else {
+                        c.action = CueAction::Audio(audio);
+                        c.link_mode = stagecraft_showcontrol::model::LinkMode::Separate;
+                    }
+                }
+                ui.end_row();
+                if let Some(a) = c.action.audio_mut() {
                     ui.label("Volume");
                     ui.add(egui::Slider::new(&mut a.volume_db, -60.0..=12.0).suffix(" dB"));
                     ui.end_row();

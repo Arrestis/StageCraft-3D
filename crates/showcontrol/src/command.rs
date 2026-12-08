@@ -66,6 +66,8 @@ pub enum HostRequest {
     Fly { bar: String, height: f32, secs: f32 },
     Revolve { degrees: f32, secs: f32 },
     LightLevel { channel: u32, level: f32 },
+    /// Step the lighting back to the previous state (`/lightingBack`).
+    LightingBack,
     Pong(String),
 }
 
@@ -329,6 +331,7 @@ pub fn handle(cx: &mut Context, sess: &mut Session, msg: &OscMsg) -> Outcome {
                 }
             }
         }
+        ["lightingBack"] | ["lighting", "back"] => out.host.push(HostRequest::LightingBack),
         ["scene", n] => out.host.push(HostRequest::Scene(n.replace('_', " "))),
         ["fly", bar, "height"] => match arg_f(a, 0) {
             Some(h) => out.host.push(HostRequest::Fly { bar: bar.replace('_', " "), height: h, secs: arg_f(a, 1).unwrap_or(3.0) }),

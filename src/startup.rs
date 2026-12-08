@@ -32,11 +32,15 @@ pub struct Prefs {
     pub picture: String,
     /// Light theme instead of dark.
     pub light_mode: bool,
+    /// Show Player › View › Time / Masthead.
+    pub show_masthead: bool,
+    /// Show Player › View › Show States.
+    pub show_states: bool,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { company: String::new(), show_splash: true, splash_secs: 4.0, use_own_picture: false, picture: String::new(), light_mode: false }
+        Prefs { company: String::new(), show_splash: true, splash_secs: 4.0, use_own_picture: false, picture: String::new(), light_mode: false, show_masthead: true, show_states: false }
     }
 }
 

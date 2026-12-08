@@ -27,6 +27,8 @@ jobs:
     runs-on: macos-latest
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      # Intel Macs from macOS 10.15.7 Catalina; build-macos.sh checks the result with otool.
+      MACOSX_DEPLOYMENT_TARGET: "10.15"
     steps:
       - uses: actions/checkout@v4
         with:

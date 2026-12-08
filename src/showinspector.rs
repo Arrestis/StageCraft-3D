@@ -35,6 +35,9 @@ impl App {
             ui.label(RichText::new(format!("Cue {}", if c0.cue_number.is_empty() { "–" } else { &c0.cue_number })).size(18.0).strong());
             ui.label(RichText::new(format!("{} {}", c0.action.icon(), c0.action.type_name())).color(Color32::from_gray(150)));
         });
+        if !self.show_rt.show_mode {
+            ui.horizontal(|ui| self.link_button(ui, now));
+        }
         let action_tab = c0.action.type_name();
         ui.horizontal(|ui| {
             for (t, l) in [(InspectorTab::Basics, "Basics"), (InspectorTab::Triggers, "Triggers"), (InspectorTab::Action, action_tab)] {
@@ -72,6 +75,7 @@ impl App {
     fn basics_tab(&mut self, ui: &mut Ui, id: CueId) {
         let Some(c) = self.project.workspace.find_mut(id) else { return };
         let timed = c.action.is_timed() || matches!(c.action, CueAction::Audio(_));
+        let has_sound = c.action.audio().is_some();
         egui::Grid::new("basics").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
             ui.label("Cue number");
             ui.add(egui::TextEdit::singleline(&mut c.cue_number).desired_width(90.0));
@@ -97,6 +101,17 @@ impl App {
                 }
             });
             ui.end_row();
+            if has_sound {
+                ui.label("On the next GO");
+                ui.vertical(|ui| {
+                    ui.radio_value(&mut c.keep_audio_playing, true, "Keep audio playing across next cues").on_hover_text("For underscore and ambient beds: later GOs leave the sound alone until a Stop / Fade cue, Panic or Hard Stop");
+                    ui.radio_value(&mut c.keep_audio_playing, false, "Stop audio on Space / next cue").on_hover_text("The next GO fades this sound out (Show settings › Spacebar decides whether that same GO also fires the next cue)");
+                    if !c.keep_audio_playing {
+                        ui.add(egui::DragValue::new(&mut c.stop_fade_duration).speed(0.05).range(0.0..=60.0).prefix("fade out ").suffix(" s")).on_hover_text("0 = stop at once");
+                    }
+                });
+                ui.end_row();
+            }
             ui.label("Armed");
             ui.horizontal(|ui| {
                 ui.checkbox(&mut c.armed, "");
@@ -197,9 +212,9 @@ impl App {
                 (n.to_string(), st.lights.iter().map(|l| LightLevel { name: l.name.clone(), intensity: l.intensity, color: l.color }).collect())
             })
             .collect();
-        let audio_info = match self.project.workspace.find(id).map(|c| c.action.clone()) {
-            Some(CueAction::Audio(a)) => Some((self.audio_len(id, &a), self.show_rt.engine.flags.get(&id).and_then(|f| f.broken.clone()))),
-            _ => None,
+        let audio_info = match self.project.workspace.find(id).and_then(|c| c.action.audio().cloned()) {
+            Some(a) => Some((self.audio_len(id, &a), self.show_rt.engine.flags.get(&id).and_then(|f| f.broken.clone()))),
+            None => None,
         };
         let Some(c) = self.project.workspace.find_mut(id) else { return };
         let target_combo = |ui: &mut Ui, salt: &str, t: &mut CueId, zero: &str, only_audio: bool| {
@@ -214,60 +229,23 @@ impl App {
             });
         };
         match &mut c.action {
-            CueAction::Audio(a) => {
-                let fname = std::path::Path::new(&a.file).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or("(no file)".into());
-                ui.horizontal(|ui| {
-                    ui.label("File:");
-                    ui.label(RichText::new(fname).strong());
-                    if ui.button("📂").on_hover_text("Choose a sound file").clicked() {
-                        out.choose_file = true;
-                    }
-                });
-                if let Some((len, broken)) = &audio_info {
-                    if let Some(b) = broken {
-                        ui.label(RichText::new(format!("✖ {b}")).color(Color32::from_rgb(220, 80, 70)));
-                    } else if let Some(l) = len {
-                        ui.label(RichText::new(format!("Plays for {}", mmss(*l as f64))).color(Color32::from_gray(150)));
-                    }
-                }
-                let mut emb = a.embedded.is_some();
-                if ui.checkbox(&mut emb, "Keep the sound inside the project file").changed() {
-                    out.embed = Some(emb);
-                }
-                egui::Grid::new("audio").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
-                    ui.label("Volume");
-                    ui.add(egui::Slider::new(&mut a.volume_db, -60.0..=12.0).suffix(" dB"));
+            CueAction::Audio(a) => audio_editor(ui, a, &audio_info, out),
+            CueAction::LinkedAudioLighting { audio, look, sound_offset, light_offset, light_fade } => {
+                ui.label(RichText::new("🔗 One GO plays the sound and fades the lights. Each can wait its own time after the cue starts.").strong());
+                egui::Grid::new("linked").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
+                    ui.label("Sound starts after");
+                    ui.add(egui::DragValue::new(sound_offset).speed(0.05).range(0.0..=600.0).suffix(" s"));
                     ui.end_row();
-                    ui.label("Pan");
-                    ui.add(egui::Slider::new(&mut a.pan, -1.0..=1.0).custom_formatter(|v, _| if v.abs() < 0.01 { "Centre".into() } else if v < 0.0 { format!("L {:.0}", -v * 100.0) } else { format!("R {:.0}", v * 100.0) }));
+                    ui.label("Lights start after");
+                    ui.add(egui::DragValue::new(light_offset).speed(0.05).range(0.0..=600.0).suffix(" s"));
                     ui.end_row();
-                    ui.label("Output");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut a.route, Route::Foh, Route::Foh.label());
-                        ui.selectable_value(&mut a.route, Route::Monitor, Route::Monitor.label());
-                    });
-                    ui.end_row();
-                    ui.label("Start / end");
-                    ui.horizontal(|ui| {
-                        ui.add(egui::DragValue::new(&mut a.start).speed(0.05).range(0.0..=36000.0).suffix(" s"));
-                        ui.add(egui::DragValue::new(&mut a.end).speed(0.05).range(0.0..=36000.0).custom_formatter(|v, _| if v <= 0.0 { "end".into() } else { format!("{v:.2} s") }));
-                    });
-                    ui.end_row();
-                    ui.label("Fade in / out");
-                    ui.horizontal(|ui| {
-                        ui.add(egui::DragValue::new(&mut a.fade_in).speed(0.05).range(0.0..=120.0).suffix(" s"));
-                        ui.add(egui::DragValue::new(&mut a.fade_out).speed(0.05).range(0.0..=120.0).suffix(" s"));
-                    });
-                    ui.end_row();
-                    ui.label("Curve");
-                    egui::ComboBox::from_id_salt("curve").selected_text(a.curve.label()).show_ui(ui, |ui| {
-                        for k in Curve::ALL {
-                            ui.selectable_value(&mut a.curve, k, k.label());
-                        }
-                    });
+                    ui.label("Lights fade time");
+                    ui.add(egui::DragValue::new(light_fade).speed(0.05).range(0.0..=600.0).suffix(" s")).on_hover_text("0 = snap");
                     ui.end_row();
                 });
-                ui.checkbox(&mut a.looped, "Loop (until stopped, faded or devamped)");
+                egui::CollapsingHeader::new(RichText::new("🔊 Sound").strong()).default_open(true).show(ui, |ui| audio_editor(ui, audio, &audio_info, out));
+                egui::CollapsingHeader::new(RichText::new("💡 Lights").strong()).default_open(true).show(ui, |ui| look_editor(ui, look, &look_now, &quick_looks, out));
+                ui.label(RichText::new("Separate (Basics tab or masthead) splits it into a sound cue and a lighting cue with their own GO.").size(11.5).color(Color32::from_gray(150)));
             }
             CueAction::Fade { target, volume_db, rate, stop } => {
                 ui.horizontal(|ui| {
@@ -360,35 +338,7 @@ impl App {
                 });
                 ui.label(RichText::new("Moves glide over the cue's Duration.").size(11.5).color(Color32::from_gray(150)));
             }
-            CueAction::Lighting { look } => {
-                ui.label(format!("Look: {} fixtures, {} lit", look.len(), look.iter().filter(|l| l.intensity > 0.01).count()));
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("📸 Record the current look").clicked() {
-                        *look = look_now.clone();
-                    }
-                    ui.menu_button("From a quick look ▸", |ui| {
-                        for (n, l) in &quick_looks {
-                            if ui.button(n).clicked() {
-                                *look = l.clone();
-                                ui.close();
-                            }
-                        }
-                    });
-                    if ui.button("👁 Show it now").clicked() {
-                        out.show_look = Some(look.clone());
-                    }
-                });
-                egui::CollapsingHeader::new("Levels").default_open(false).show(ui, |ui| {
-                    for l in look.iter_mut() {
-                        ui.horizontal(|ui| {
-                            let col = Color32::from_rgb((l.color[0] * 255.0) as u8, (l.color[1] * 255.0) as u8, (l.color[2] * 255.0) as u8);
-                            ui.label(RichText::new("●").color(col));
-                            ui.add(egui::Slider::new(&mut l.intensity, 0.0..=1.0).show_value(false));
-                            ui.label(format!("{:>3.0}% {}", l.intensity * 100.0, l.name));
-                        });
-                    }
-                });
-            }
+            CueAction::Lighting { look } => look_editor(ui, look, &look_now, &quick_looks, out),
             CueAction::Network { patch, host, port, address, args } => {
                 ui.horizontal(|ui| {
                     ui.label("Send to");
@@ -510,7 +460,7 @@ impl App {
         let mut reload = false;
         if out.choose_file {
             if let Some(p) = rfd::FileDialog::new().add_filter("Sound", &["wav", "mp3", "ogg", "flac", "aif", "aiff"]).pick_file() {
-                if let Some(CueAction::Audio(a)) = self.project.workspace.find_mut(id).map(|c| &mut c.action) {
+                if let Some(a) = self.project.workspace.find_mut(id).and_then(|c| c.action.audio_mut()) {
                     a.file = p.to_string_lossy().to_string();
                     a.embedded = None;
                 }
@@ -519,7 +469,7 @@ impl App {
         }
         if let Some(e) = out.embed {
             let mut msg = None;
-            if let Some(CueAction::Audio(a)) = self.project.workspace.find_mut(id).map(|c| &mut c.action) {
+            if let Some(a) = self.project.workspace.find_mut(id).and_then(|c| c.action.audio_mut()) {
                 if e {
                     match std::fs::read(&a.file) {
                         Ok(b) if b.len() <= 60 * 1024 * 1024 => a.embedded = Some(crate::audio::b64_encode(&b)),
@@ -536,7 +486,7 @@ impl App {
             reload = true;
         }
         if reload {
-            if let Some(CueAction::Audio(a)) = self.project.workspace.find(id).map(|c| c.action.clone()) {
+            if let Some(a) = self.project.workspace.find(id).and_then(|c| c.action.audio().cloned()) {
                 if let Some((k, s)) = self.audio_source(id, &a) {
                     let au = self.show_rt.audio.get_or_insert_with(Default::default);
                     au.forget(&k);
@@ -546,4 +496,92 @@ impl App {
             self.show_rt.last_check = -10.0;
         }
     }
+}
+
+/// Sound file, level, pan, output, trims, fades and loop (audio cues and linked cues).
+fn audio_editor(ui: &mut Ui, a: &mut AudioParams, audio_info: &Option<(Option<f32>, Option<String>)>, out: &mut Actions) {
+    let fname = std::path::Path::new(&a.file).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or("(no file)".into());
+    ui.horizontal(|ui| {
+        ui.label("File:");
+        ui.label(RichText::new(fname).strong());
+        if ui.button("📂").on_hover_text("Choose a sound file").clicked() {
+            out.choose_file = true;
+        }
+    });
+    if let Some((len, broken)) = audio_info {
+        if let Some(b) = broken {
+            ui.label(RichText::new(format!("✖ {b}")).color(Color32::from_rgb(220, 80, 70)));
+        } else if let Some(l) = len {
+            ui.label(RichText::new(format!("Plays for {}", mmss(*l as f64))).color(Color32::from_gray(150)));
+        }
+    }
+    let mut emb = a.embedded.is_some();
+    if ui.checkbox(&mut emb, "Keep the sound inside the project file").changed() {
+        out.embed = Some(emb);
+    }
+    egui::Grid::new("audio").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
+        ui.label("Volume");
+        ui.add(egui::Slider::new(&mut a.volume_db, -60.0..=12.0).suffix(" dB"));
+        ui.end_row();
+        ui.label("Pan");
+        ui.add(egui::Slider::new(&mut a.pan, -1.0..=1.0).custom_formatter(|v, _| if v.abs() < 0.01 { "Centre".into() } else if v < 0.0 { format!("L {:.0}", -v * 100.0) } else { format!("R {:.0}", v * 100.0) }));
+        ui.end_row();
+        ui.label("Output");
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut a.route, Route::Foh, Route::Foh.label());
+            ui.selectable_value(&mut a.route, Route::Monitor, Route::Monitor.label());
+        });
+        ui.end_row();
+        ui.label("Start / end");
+        ui.horizontal(|ui| {
+            ui.add(egui::DragValue::new(&mut a.start).speed(0.05).range(0.0..=36000.0).suffix(" s"));
+            ui.add(egui::DragValue::new(&mut a.end).speed(0.05).range(0.0..=36000.0).custom_formatter(|v, _| if v <= 0.0 { "end".into() } else { format!("{v:.2} s") }));
+        });
+        ui.end_row();
+        ui.label("Fade in / out");
+        ui.horizontal(|ui| {
+            ui.add(egui::DragValue::new(&mut a.fade_in).speed(0.05).range(0.0..=120.0).suffix(" s"));
+            ui.add(egui::DragValue::new(&mut a.fade_out).speed(0.05).range(0.0..=120.0).suffix(" s"));
+        });
+        ui.end_row();
+        ui.label("Curve");
+        egui::ComboBox::from_id_salt("curve").selected_text(a.curve.label()).show_ui(ui, |ui| {
+            for k in Curve::ALL {
+                ui.selectable_value(&mut a.curve, k, k.label());
+            }
+        });
+        ui.end_row();
+    });
+    ui.checkbox(&mut a.looped, "Loop (until stopped, faded or devamped)");
+}
+
+/// A lighting look: record, quick looks, show now and levels (lighting cues and linked cues).
+fn look_editor(ui: &mut Ui, look: &mut Vec<LightLevel>, look_now: &[LightLevel], quick_looks: &[(String, Vec<LightLevel>)], out: &mut Actions) {
+    ui.label(format!("Look: {} fixtures, {} lit", look.len(), look.iter().filter(|l| l.intensity > 0.01).count()));
+    ui.horizontal_wrapped(|ui| {
+        if ui.button("📸 Record the current look").clicked() {
+            *look = look_now.to_vec();
+        }
+        ui.menu_button("From a quick look ▸", |ui| {
+            for (n, l) in quick_looks {
+                if ui.button(n).clicked() {
+                    *look = l.clone();
+                    ui.close();
+                }
+            }
+        });
+        if ui.button("👁 Show it now").clicked() {
+            out.show_look = Some(look.clone());
+        }
+    });
+    egui::CollapsingHeader::new("Levels").default_open(false).show(ui, |ui| {
+        for l in look.iter_mut() {
+            ui.horizontal(|ui| {
+                let col = Color32::from_rgb((l.color[0] * 255.0) as u8, (l.color[1] * 255.0) as u8, (l.color[2] * 255.0) as u8);
+                ui.label(RichText::new("●").color(col));
+                ui.add(egui::Slider::new(&mut l.intensity, 0.0..=1.0).show_value(false));
+                ui.label(format!("{:>3.0}% {}", l.intensity * 100.0, l.name));
+            });
+        }
+    });
 }

@@ -101,14 +101,16 @@ Press Show to open the Show Player. It has four parts (zones), the same whether 
 
 ![The Show Player: GO and the standby cue at the top, the cue list in the middle, the inspector and active cues on the right, transport and connection on the left](images/operator.png)
 
-- Masthead (top): the big green GO button, the cue on standby with its notes, search, Load to time, Add Sound Cue, Detach Show Player, Live Stage window, Edit Mode / Show Mode, Show settings and the Manual.
+- Masthead (top): the big green GO button, Lighting Back, the clocks (time of day, show time and the running cue's countdown), the cue on standby with its notes, search, Load to time, Add Sound Cue, Detach Show Player, Live Stage window, Edit Mode / Show Mode, 🔗 Link / ✂ Separate, Show settings and the Manual. Above it, a slim bar holds the View menu (Time / Masthead and Show States) and the connection badge.
 - Cue List / Cart table (middle): the cue list with its standby arrow, status lights, times and continue modes – or a cue cart's pads. The stage is shown underneath.
 - Cue Inspector (right): the selected cue's Basics, Triggers and its own tab (for example Audio). Under it, Active Cues shows everything playing, with elapsed and remaining times.
-- Sidebar (left): Reset, Pause All, Resume All, PANIC and Hard stop, Preview and Audition, the sound and lighting masters, Edit Mode / Show Mode, Live Add Sound, the venue's connection badge, Override Controls and any warnings.
+- Sidebar (left): Reset, Lighting Back, Pause All, Resume All, PANIC and Hard stop, Preview and Audition, the sound and lighting masters, Edit Mode / Show Mode, Live Add Sound, the venue's connection badge, Override Controls and any warnings.
 
 ## GO
 
 The cue with the arrow is on standby. Press GO, or the Space bar, to start it. The arrow then moves to the next cue. Click any cue to stand by on it instead.
+
+Press Space again to fire the next cue, and so on. What happens to sound that is still playing depends on each sound's setting – see Space, sound and the next cue.
 
 ## Cue lists and cue carts
 
@@ -124,6 +126,7 @@ A cue cart is a grid of pads for spot effects such as a doorbell or thunder. Cli
 - Fade changes the volume – and if you like the speed and pitch – of a sound that is playing.
 - Stage changes to a saved scene and glides fly bars, curtains, the revolve, lifts and winches.
 - Lighting crossfades to a look you recorded.
+- Sound + Lights (linked) plays a sound and fades the lights with one GO – see Linking sound and lighting.
 - Network sends an OSC message to other show software, such as QLab or a lighting desk.
 - Custom sends a raw message to a custom endpoint – a relay box, an Arduino or a projector.
 - Group holds other cues (see Group cues).
@@ -167,6 +170,69 @@ The project remembers where each file is. If you move the project and its sounds
 ## Adding sound during a rehearsal or a show
 
 Add Sound Cue works while cues are running: nothing that is playing is touched. In Edit Mode you can always add sound cues. In Show Mode the button is locked unless you tick Live Add Sound (rehearsal) in the sidebar – then you can add new sound cues, but nothing that already exists can be changed or deleted. GO, Pause, Resume, Panic, Hard stop and Reset always work.
+
+# Linking sound and lighting
+
+A sound and a lighting change often belong together – a thunder clap with a lightning flash, a doorbell with the hall light coming on. You can run them as one cue or as two.
+
+## Link: one GO for both
+
+A linked Sound + Lights cue plays a sound file and crossfades the lights to a recorded look when you press GO once. In its Sound + Lights tab:
+
+- Sound starts after – seconds after the cue starts before the sound plays.
+- Lights start after – seconds after the cue starts before the lights begin to change.
+- Lights fade time – how long the crossfade takes (0 = snap).
+- The Sound part has every sound setting (file, volume, pan, output, start and end, fades, loop). The Lights part records the look showing now, or takes a quick look, and you can set each fixture's level.
+
+![A linked cue 3.1 on standby (LINKED, STOP ON GO), the Show States panel on the left and the New sound cue window with Link: fade to the look showing now](images/linked.png)
+
+There are three ways to make one:
+
+- Select a sound cue that has a lighting cue right after it (or before it) and press 🔗 Link in the masthead or the Cue Inspector. The two become one cue that keeps the sound cue's number, name and timing; the lighting cue's pre-wait becomes Lights start after and its duration the Lights fade time.
+- Add cue › Sound + Lights: choose a sound file; the look showing now is recorded.
+- In the New sound cue window (Add Sound Cue), tick Link: fade to the look showing now.
+
+The cue list marks linked cues LINKED. The cue is finished when the sound has ended and the lights have finished their fade.
+
+## Separate: a GO for each
+
+Select a linked cue and press ✂ Separate. It becomes a sound cue and, right after it, a lighting cue numbered in between (4 and 4.5, for example) with its own GO, so sound and lighting can be run independently. Both are marked SEPARATE and remember each other, so 🔗 Link joins them again. Linking and separating are edits, so they work in Edit Mode.
+
+# Space, sound and the next cue
+
+Each sound (in a sound cue or a linked cue) has a setting in its Basics tab, On the next GO:
+
+- Keep audio playing across next cues (the normal setting): later GOs leave the sound alone. Use it for underscore, ambience and beds under a scene change. It plays until a Stop or Fade cue, Panic or Hard stop – or until it ends.
+- Stop audio on Space / next cue: the next GO fades the sound out over its own fade-out time (0 = stop at once).
+
+The cue list marks every sound KEEP PLAYING or STOP ON GO, and Show States lists the sounds playing now the same way.
+
+Show settings › Spacebar (GO) and sound decides what one press does when a Stop on next GO sound is playing:
+
+- Stop sound and GO (one press): the sound fades out and the standby cue fires at the same time.
+- Stop sound, then GO (two presses): the first press only fades the sound out and the standby cue waits; the next press fires it. The masthead shows a message after the first press.
+
+In a linked cue only the sound is stopped this way: its lights finish their fade.
+
+# Lighting Back
+
+Lighting Back steps the lights back to the state before the last lighting change – for example after a cue was fired too early in rehearsal. It never stops or touches sound.
+
+- Press Backspace or Shift+Left (Show settings › Lighting Back › Key chooses Backspace, Shift+Left or both), or the ↶ Lighting Back button in the masthead or the sidebar. Outside control can send OSC /lightingBack.
+- Press it again to go further back, one state at a time. The button shows how many steps are left.
+- Show settings › Lighting Back › Crossfade sets how long the change takes (0 = snap).
+- Show States lists the earlier states, newest first; click one to go straight back to it.
+
+Every lighting cue and linked cue adds to the history. Changing to another scene starts a new history, because the earlier looks belong to the old scene's lights. In the set design screen Shift+Left still nudges the selected piece, so there use Backspace.
+
+# View options: Time / Masthead and Show States
+
+The slim bar above the masthead has a View menu and two switches. Stagecraft remembers your choice.
+
+- Time / Masthead shows or hides the masthead. With it hidden the cue list gets more room, and the slim bar keeps a small GO, Lighting Back and the standby cue. Space, Backspace, P and Esc work as always.
+- Show States opens a panel next to the sidebar with: the lighting now (which cue made it, how many fixtures are lit, and whether it is fading), Lighting Back and the earlier lighting states, the sounds playing (KEEP PLAYING, STOPS ON NEXT GO or fading out) and what the next GO will do to them, the stage scene, and every running cue's state (pre-wait, running, paused, tailing out) and every broken, disarmed or overridden cue.
+
+The masthead's clocks: the time of day, Show – the time since the first GO (Reset sets it back to 0:00) – and the running cue's countdown.
 
 # Timing, chains and safety
 
@@ -334,7 +400,8 @@ The Override Controls in the sidebar switch whole kinds of input or output off a
 
 # Keyboard shortcuts
 
-- Space – GO.
+- Space – GO (and stop any sound set to Stop on next GO).
+- Backspace or Shift+Left – Lighting Back (Shift+Left only in the Show Player; choose the key in Show settings).
 - P – pause or resume everything.
 - Esc – panic (twice: stop at once). Also deselects in the set editor.
 - Ctrl+Shift+A (Cmd+Shift+A) – Add Sound Cue.
@@ -387,6 +454,21 @@ This runs every test – the cue state machine and sequencing, local sound playb
 
 RELEASING.md has the full step-by-step guide.
 
+## Every earlier version
+
+No version is ever deleted. Each has a git tag (v0.4.0 … v@version), its Windows and Linux files in releases/v<version>, and its GitHub release with every download. To see them, or rebuild one in a separate folder without touching your copy:
+
+- powershell -ExecutionPolicy Bypass -File scripts\previous-builds.ps1 list (or inspect v0.9.0, or rebuild v0.9.0)
+- scripts/previous-builds.sh list | inspect <tag> | rebuild <tag> on macOS / Linux
+
+packaging\stage-release.ps1 refuses to write into a releases/v<version> folder that already has files. docs/BUILDS.md lists every build target and where each version is kept.
+
+## Which computers
+
+- Windows 10 and 11 (64-bit, 32-bit and ARM), and Windows 7, 8 and 8.1 (64-bit and 32-bit).
+- macOS 10.15.7 Catalina and later on Intel Macs, and every Apple Silicon Mac (macOS 11 and later). The Mac build sets MACOSX_DEPLOYMENT_TARGET=10.15 and LSMinimumSystemVersion 10.15, and checks the result with otool.
+- Linux on PCs (x86_64) and ARM (aarch64).
+
 # Words used in this manual
 
 - Cue – one thing that happens in the show, such as a sound or a lighting change.
@@ -394,6 +476,8 @@ RELEASING.md has the full step-by-step guide.
 - Cue cart – a grid of pads you fire whenever you like.
 - GO – the button (or Space bar) that starts the cue on standby.
 - Standby / playhead – the next cue, marked with the arrow.
+- Linked cue – one cue that plays a sound and changes the lighting with one GO. Separate – the sound and the lighting as two cues.
+- Lighting Back – stepping the lights back to their previous state.
 - Pre-wait / post-wait – waiting times before a cue acts, and before the next cue starts.
 - Broken – a cue that can't run (for example a missing sound file). Disarmed – a cue switched off on purpose.
 - Show Player – the four-zone screen for running the show.

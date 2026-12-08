@@ -258,6 +258,13 @@ single block with red-carpeted aisle stairs and handrails on both sides, teal wa
 light timber proscenium frame round a black stage. Shallow stage, minimal wing space, no fly tower – \
 scenery is built on the floor and changed by hand."
         .into();
+    p.tech_notes = "Sound (speaker patch diagrams supplied for the Rozelle room): a soft patch (SFX) with \
+pairs of speakers in the stage corners and at the front corners of the auditorium, a centre speaker \
+over the auditorium and a pair at the rear corners, driven from the console at the back of the house; \
+the physical patch is the same six positions (ANL1-6) through the Dynacord system, with Dante network \
+speakers (NET) at the centre and in the tech/biobox. Dimmer position is at one front corner of the \
+stage, the ladder at the other; tech/biobox sits behind/below the rear of the auditorium. \
+Lighting: dead-hung bars (no fly tower in this estimate).".into();
     p.look = RoomLook::TealGold;
     p.aisles_both_sides = true;
     p.seats_per_row_fixed = 10;

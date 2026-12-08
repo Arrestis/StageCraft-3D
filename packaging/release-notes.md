@@ -1,4 +1,6 @@
 Ready-to-run versions of **Stagecraft 3D @VERSION@**: nothing to compile. Pick the file for your computer.
+What's new is in [CHANGELOG.md](https://github.com/Arrestis/StageCraft-3D/blob/main/CHANGELOG.md); the full User & Operator Manual is the PDF below (and F1 in the app).
+Every earlier version stays available under Releases.
 
 ### Windows
 
@@ -17,7 +19,7 @@ The Windows 7/8 versions draw with OpenGL, so the graphics card driver needs to 
 
 | Your computer | Download |
 | --- | --- |
-| Any Mac, Apple Silicon (M1–M4) or Intel, macOS 11 or later | `Stagecraft3D-@VERSION@-macos-universal.dmg` (open it, drag **Stagecraft 3D** to Applications) or `…-macos-universal.zip` |
+| Any Mac: Apple Silicon (M1–M4), or Intel with macOS 10.15.7 Catalina or later | `Stagecraft3D-@VERSION@-macos-universal.dmg` (open it, drag **Stagecraft 3D** to Applications) or `…-macos-universal.zip` |
 
 The Mac files are added by GitHub a few minutes after the release appears. First launch: right-click the app › **Open**.
 

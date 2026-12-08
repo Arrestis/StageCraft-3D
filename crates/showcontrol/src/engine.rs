@@ -116,6 +116,9 @@ pub enum Effect {
     /// Fade a running action out over `fade` seconds and stop it.
     Stop { inst: u64, cue: CueId, fade: f32 },
     HardStop { inst: u64, cue: CueId },
+    /// Fade out only the sound of a linked sound + lighting cue (its lighting carries on);
+    /// the host reports `action_finished` when the sound has gone.
+    StopSound { inst: u64, cue: CueId, fade: f32 },
     Pause { inst: u64, cue: CueId },
     Resume { inst: u64, cue: CueId },
     Devamp { inst: u64, cue: CueId },
@@ -133,6 +136,9 @@ pub enum Event {
     Skipped { cue: CueId, reason: String },
     Playhead { list: usize, cue: Option<CueId> },
     DoubleGoBlocked,
+    /// GO stopped sounds set to *Stop on next GO*; `fired` = the next cue fired too
+    /// (false in the two-press Spacebar mode: the next GO fires it).
+    SoundStoppedForGo { cues: Vec<CueId>, fired: bool },
     Panic,
     Reset,
     Warning(String),
@@ -176,6 +182,10 @@ pub struct Instance {
     tail_dur: f64,
     offset: f64,
     group: Option<GroupRun>,
+    /// The action is not done before this many seconds (a linked cue's lighting fade).
+    min_len: f64,
+    /// A linked cue's sound was stopped by GO (its lighting carries on).
+    pub sound_stopped: bool,
 }
 
 impl Instance {
@@ -358,6 +368,9 @@ impl Engine {
                     }
                 }
                 self.last_go = Some(self.clock);
+                if !self.stop_sounds_for_go(ws) {
+                    return;
+                }
                 match self.playhead(list) {
                     Some(id) => self.go_cue(ws, id, list),
                     None => self.events.push(Event::Warning("End of the cue list".into())),
@@ -372,7 +385,9 @@ impl Engine {
                     }
                 };
                 self.last_go = Some(self.clock);
-                self.go_cue(ws, id, list);
+                if self.stop_sounds_for_go(ws) {
+                    self.go_cue(ws, id, list);
+                }
             }
             Command::Trigger(id) => {
                 self.trigger(ws, id, Opts { chain: true, ..Default::default() });
@@ -463,6 +478,8 @@ impl Engine {
                     tail_dur: 0.0,
                     offset: time.max(0.0) as f64,
                     group: None,
+                    min_len: 0.0,
+                    sound_stopped: false,
                 });
                 if let Some(Loc { container: Container::List(l), parent: None, .. }) = ws.locate(cue) {
                     self.playheads[l] = Some(cue);
@@ -475,6 +492,56 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// Sounds playing now that GO will stop (cues set to *Stop on next GO*).
+    pub fn stop_on_go(&self, ws: &Workspace) -> Vec<CueId> {
+        let mut v: Vec<CueId> = self.go_stoppable(ws).into_iter().map(|(_, c)| c).collect();
+        v.dedup();
+        v
+    }
+
+    fn go_stoppable(&self, ws: &Workspace) -> Vec<(u64, CueId)> {
+        self.instances
+            .iter()
+            .filter(|i| !i.preview && !i.sound_stopped && matches!(i.state, CueState::PreWait | CueState::Running | CueState::Paused))
+            .filter(|i| ws.find(i.cue).map(|c| !c.keep_audio_playing && c.action.audio().is_some()).unwrap_or(false))
+            .map(|i| (i.id, i.cue))
+            .collect()
+    }
+
+    /// GO's sound policy: stop (fade out) sounds set to *Stop on next GO*. Returns whether
+    /// GO should go on to fire the next cue (false in the two-press Spacebar mode when
+    /// something was stopped).
+    fn stop_sounds_for_go(&mut self, ws: &Workspace) -> bool {
+        let hits = self.go_stoppable(ws);
+        if hits.is_empty() {
+            return true;
+        }
+        let mut cues = Vec::new();
+        for (inst, cue) in hits {
+            let Some(c) = ws.find(cue) else { continue };
+            let fade = c.stop_fade_duration.max(0.0);
+            let Some(i) = self.idx(inst) else { continue };
+            let linked_running = c.action.is_linked() && self.instances[i].state != CueState::PreWait;
+            if linked_running {
+                // Only the sound goes; the lights finish their fade.
+                self.instances[i].sound_stopped = true;
+                if self.instances[i].host {
+                    self.effects.push(Effect::StopSound { inst, cue, fade });
+                } else {
+                    self.instances[i].host_done = true;
+                }
+            } else {
+                self.stop_inst(ws, inst, fade, CueState::TailingOut);
+            }
+            if !cues.contains(&cue) {
+                cues.push(cue);
+            }
+        }
+        let fire = ws.settings.spacebar == SpacebarMode::StopAndGo;
+        self.events.push(Event::SoundStoppedForGo { cues, fired: fire });
+        fire
     }
 
     fn instance_ids(&self, cue: Option<CueId>) -> Vec<u64> {
@@ -638,6 +705,8 @@ impl Engine {
             tail_dur: 0.0,
             offset: 0.0,
             group: None,
+            min_len: 0.0,
+            sound_stopped: false,
         });
         self.events.push(Event::Started { cue: id });
         if pre <= 0.0 {
@@ -662,7 +731,7 @@ impl Engine {
             return;
         };
         let f = self.flags.get(&c.id).cloned().unwrap_or_default();
-        let audio = matches!(c.action, CueAction::Audio(_));
+        let audio = c.action.audio().is_some();
         let x = &mut self.instances[i];
         x.state = CueState::Running;
         x.run_t = x.offset;
@@ -670,7 +739,12 @@ impl Engine {
         let disarmed = !c.armed || f.disarmed;
         let hold_back = x.audition && !(audio || c.is_group());
         x.acting = !broken && !disarmed && !hold_back && !f.overridden;
-        x.host = x.acting && matches!(c.action, CueAction::Audio(_) | CueAction::Stage { .. } | CueAction::Lighting { .. } | CueAction::Network { .. } | CueAction::Custom { .. });
+        x.host = x.acting && matches!(c.action, CueAction::Audio(_) | CueAction::LinkedAudioLighting { .. } | CueAction::Stage { .. } | CueAction::Lighting { .. } | CueAction::Network { .. } | CueAction::Custom { .. });
+        if let CueAction::LinkedAudioLighting { light_offset, light_fade, .. } = &c.action {
+            // Done when the sound has ended and the lights have finished their fade
+            // (an audition plays only the sound).
+            x.min_len = if x.acting && !x.audition { (light_offset.max(0.0) + light_fade.max(0.0)) as f64 } else { 0.0 };
+        }
         let dur = c.duration.max(0.0) as f64;
         x.length = if c.action.is_timed() {
             Some(dur)
@@ -693,7 +767,7 @@ impl Engine {
             return;
         }
         match &c.action {
-            CueAction::Audio(_) | CueAction::Stage { .. } | CueAction::Lighting { .. } | CueAction::Network { .. } | CueAction::Custom { .. } => {
+            CueAction::Audio(_) | CueAction::LinkedAudioLighting { .. } | CueAction::Stage { .. } | CueAction::Lighting { .. } | CueAction::Network { .. } | CueAction::Custom { .. } => {
                 self.effects.push(Effect::Start { inst, cue: c.id, offset, audition });
             }
             CueAction::Fade { target, volume_db, rate, .. } => {
@@ -889,7 +963,7 @@ impl Engine {
         let Some(i) = self.idx(id) else { return };
         let x = &self.instances[i];
         let group_done = x.group.as_ref().map(|g| g.finished).unwrap_or(false);
-        let done = x.host_done || group_done || x.length.map(|l| x.run_t >= l - 1e-9).unwrap_or(false);
+        let done = (x.host_done && x.run_t >= x.min_len - 1e-9) || group_done || x.length.map(|l| x.run_t >= l.max(x.min_len) - 1e-9).unwrap_or(false);
         let Some(c) = ws.find(x.cue) else { return };
         if !x.followed {
             let fire = match c.continue_mode {
@@ -1226,6 +1300,77 @@ mod tests {
         e.command(&ws, Command::Audition(1));
         e.command(&ws, Command::Audition(2));
         assert_eq!(e.drain_effects(), vec![Effect::Start { inst: 1, cue: 1, offset: 0.0, audition: true }]);
+    }
+
+    fn sound(id: CueId, keep: bool) -> Cue {
+        let mut c = cue(id, CueAction::Audio(AudioParams { file: format!("{id}.wav"), ..Default::default() }));
+        c.keep_audio_playing = keep;
+        c.stop_fade_duration = 1.5;
+        c
+    }
+
+    #[test]
+    fn space_stops_stop_on_next_sounds_and_fires_the_next_cue() {
+        let ws = ws_with(vec![sound(1, true), sound(2, false), wait(3, 1.0), wait(4, 1.0)]);
+        let mut e = Engine::default();
+        e.command(&ws, Command::Go { list: 0 });
+        e.command(&ws, Command::Go { list: 0 });
+        e.drain_effects();
+        e.drain_events();
+        assert_eq!(e.stop_on_go(&ws), vec![2], "only the stop-on-next sound is listed");
+        e.command(&ws, Command::Go { list: 0 });
+        let fx = e.drain_effects();
+        assert!(fx.contains(&Effect::Stop { inst: 2, cue: 2, fade: 1.5 }), "the stop-on-next sound fades over its own time: {fx:?}");
+        assert!(!fx.iter().any(|f| matches!(f, Effect::Stop { cue: 1, .. })), "the keep-playing bed carries on");
+        assert_eq!(e.status(3).0, CueState::Running, "one press: stop and GO");
+        assert!(e.drain_events().contains(&Event::SoundStoppedForGo { cues: vec![2], fired: true }));
+        run(&mut e, &ws, 1.6);
+        assert_eq!(e.status(2).0, CueState::Completed);
+        assert_eq!(e.status(1).0, CueState::Running, "until a Stop / Fade cue, Panic or Hard Stop");
+        e.command(&ws, Command::Go { list: 0 });
+        assert_eq!(e.status(1).0, CueState::Running);
+    }
+
+    #[test]
+    fn two_press_mode_stops_first_and_fires_on_the_next_press() {
+        let mut ws = ws_with(vec![sound(1, false), wait(2, 1.0)]);
+        ws.settings.spacebar = SpacebarMode::StopThenGo;
+        let mut e = Engine::default();
+        e.command(&ws, Command::Go { list: 0 });
+        e.command(&ws, Command::Go { list: 0 });
+        assert_eq!(e.status(2).0, CueState::Idle, "first press only stopped the sound");
+        assert_eq!(e.playhead(0), Some(2), "the next cue stays on standby");
+        assert!(e.drain_events().contains(&Event::SoundStoppedForGo { cues: vec![1], fired: false }));
+        e.command(&ws, Command::Go { list: 0 });
+        assert_eq!(e.status(2).0, CueState::Running, "second press fires it");
+    }
+
+    #[test]
+    fn linked_cue_fires_sound_and_lights_together_and_space_only_stops_its_sound() {
+        let mut l = cue(1, CueAction::LinkedAudioLighting { audio: AudioParams { file: "storm.wav".into(), ..Default::default() }, look: vec![], sound_offset: 0.0, light_offset: 0.5, light_fade: 2.0 });
+        l.keep_audio_playing = false;
+        l.stop_fade_duration = 0.0;
+        let ws = ws_with(vec![l, wait(2, 1.0)]);
+        let mut e = Engine::default();
+        e.command(&ws, Command::Go { list: 0 });
+        assert_eq!(e.drain_effects(), vec![Effect::Start { inst: 1, cue: 1, offset: 0.0, audition: false }], "one GO starts the linked pair");
+        e.action_finished(1);
+        run(&mut e, &ws, 1.0);
+        assert_eq!(e.status(1).0, CueState::Running, "the sound ended but the lights are still fading");
+        run(&mut e, &ws, 1.6);
+        assert_eq!(e.status(1).0, CueState::Completed);
+
+        let mut e = Engine::default();
+        e.command(&ws, Command::Go { list: 0 });
+        e.drain_effects();
+        e.command(&ws, Command::Go { list: 0 });
+        let fx = e.drain_effects();
+        assert!(fx.contains(&Effect::StopSound { inst: 1, cue: 1, fade: 0.0 }), "{fx:?}");
+        assert!(!fx.iter().any(|f| matches!(f, Effect::Stop { cue: 1, .. } | Effect::HardStop { cue: 1, .. })), "the lights are left to finish");
+        assert_eq!(e.status(2).0, CueState::Running);
+        e.action_finished(1);
+        run(&mut e, &ws, 2.6);
+        assert_eq!(e.status(1).0, CueState::Completed);
     }
 
     #[test]

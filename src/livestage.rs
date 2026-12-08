@@ -139,6 +139,10 @@ impl App {
         if go {
             self.go();
         }
+        if self.back_key_pressed(&ctx, true) {
+            let now = ctx.input(|i| i.time);
+            self.lighting_back(now);
+        }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::BLACK)).show(ui, |ui| {
             let rect = ui.max_rect();
             self.paint_view(ui, rect, false);

@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.10.0 – 2026-12-09
+
+Linked sound + lighting cues, Spacebar stop-and-advance, Lighting Back, Show States, macOS 10.15.
+
+- **Link or separate sound and lighting**: a new *Sound + Lights* cue plays a local sound and
+  fades the lights to a look with one GO, each after its own offset, with its own light fade
+  time. **🔗 Link** (masthead or Cue Inspector) folds a sound cue and the lighting cue next to
+  it into one linked cue; **✂ Separate** splits a linked cue back into a sound cue and a lighting
+  cue with their own GO. *Add cue* and the quick Add Sound Cue window can make linked cues
+  straight away. LINKED / SEPARATE badges in the cue list.
+- **Spacebar: stop audio and advance, or keep playing**: each sound has *Keep audio playing
+  across next cues* (default, for beds and underscore) or *Stop audio on Space / next cue* with
+  its own fade-out time (0 = stop at once). Show settings › *Spacebar* picks one press (the
+  sound fades and the next cue fires) or two presses (the first only stops the sound, the next
+  fires the standby cue). KEEP PLAYING / STOP ON GO badges in the list and Show States.
+  Keep-playing sounds carry on until a Stop / Fade cue, Panic or Hard Stop.
+- **Lighting Back**: Backspace or Shift+Left (choose in Show settings), a masthead and sidebar
+  button, and OSC `/lightingBack` step the lights back to the previous state with a crossfade
+  (or snap). Sound is never stopped. The history keeps every lighting change by cues.
+- **View › Time / Masthead** and **View › Show States**: hide the masthead (a slim bar keeps GO,
+  Lighting Back and the standby cue) or show a Show States panel with the lighting now, earlier
+  lighting states (click one to go back to it), the sounds playing and whether each keeps
+  playing or stops on the next GO, the stage scene, and every cue's state and flags. Both
+  choices are remembered.
+- **Masthead clocks**: time of day, show time since the first GO and the running cue's
+  countdown next to GO.
+- **macOS 10.15.7 Catalina and later**: the Mac app no longer says it needs macOS 11.0
+  (`LSMinimumSystemVersion` 10.15, `MACOSX_DEPLOYMENT_TARGET=10.15` in the build, CI and cargo
+  config, and an `otool` check in `build-macos.sh`).
+- **Previous builds kept and rebuildable**: `docs/BUILDS.md` lists where every earlier version
+  lives; `scripts/previous-builds.ps1` / `.sh` list, inspect or rebuild any tag in its own
+  folder; `stage-release.ps1` refuses to overwrite an existing `releases/v…` folder.
+- Genesian Theatre (Rozelle) venue notes now describe its speaker patch.
+- New tests: linking / separating, Spacebar one-press and two-press modes, linked cues ending
+  only when sound and lights are both done, lighting history, the clock (76 tests in all).
+
 ## v0.9.0 – live sound cues, detachable Show Player, venue connections
 
 - **Add Sound Cue on the fly**: a masthead button, Ctrl / Cmd + Shift + A, or dropping sound

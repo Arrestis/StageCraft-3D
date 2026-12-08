@@ -2,3 +2,9 @@
 # (and Windows 7 works without extra updates).
 [target.'cfg(all(windows, target_env = "msvc"))']
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# macOS: Intel Macs from macOS 10.15 Catalina (10.15.7) up can run the app. Apple Silicon
+# Macs always start at macOS 11, so the arm64 half of the universal app is 11.0 by nature.
+# (Ignored when building for Windows or Linux.)
+[env]
+MACOSX_DEPLOYMENT_TARGET = "10.15"

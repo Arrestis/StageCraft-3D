@@ -256,6 +256,21 @@ pub enum CueAction {
     },
     /// Crossfade the lighting to a recorded look.
     Lighting { look: Vec<LightLevel> },
+    /// A sound and a lighting look fired together by one GO, each with its own offset.
+    LinkedAudioLighting {
+        audio: AudioParams,
+        #[serde(default)]
+        look: Vec<LightLevel>,
+        /// Seconds after the action starts before the sound plays.
+        #[serde(default, rename = "soundOffset")]
+        sound_offset: f32,
+        /// Seconds after the action starts before the lights begin to change.
+        #[serde(default, rename = "lightOffset")]
+        light_offset: f32,
+        /// How long the lighting crossfade takes.
+        #[serde(default = "three", rename = "lightFade")]
+        light_fade: f32,
+    },
     /// Send an OSC message to a network patch or address.
     Network {
         /// Name of a network patch in the workspace (empty = use host / port below).
@@ -308,6 +323,10 @@ fn yes() -> bool {
     true
 }
 
+fn three() -> f32 {
+    3.0
+}
+
 /// What a cue acts on.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
@@ -324,6 +343,7 @@ impl CueAction {
             CueAction::Fade { .. } => "Fade",
             CueAction::Stage { .. } => "Stage",
             CueAction::Lighting { .. } => "Lighting",
+            CueAction::LinkedAudioLighting { .. } => "Sound + Lights",
             CueAction::Network { .. } => "Network",
             CueAction::Group { .. } => "Group",
             CueAction::Stop { .. } => "Stop",
@@ -341,6 +361,7 @@ impl CueAction {
             CueAction::Fade { .. } => "📉",
             CueAction::Stage { .. } => "🎭",
             CueAction::Lighting { .. } => "💡",
+            CueAction::LinkedAudioLighting { .. } => "🔗",
             CueAction::Network { .. } => "📡",
             CueAction::Group { .. } => "🗂",
             CueAction::Stop { .. } => "⏹",
@@ -356,9 +377,38 @@ impl CueAction {
     pub fn is_timed(&self) -> bool {
         matches!(self, CueAction::Fade { .. } | CueAction::Stage { .. } | CueAction::Lighting { .. } | CueAction::Wait | CueAction::Stop { .. })
     }
+    /// The sound this cue plays (audio cues and linked sound + lighting cues).
+    pub fn audio(&self) -> Option<&AudioParams> {
+        match self {
+            CueAction::Audio(a) | CueAction::LinkedAudioLighting { audio: a, .. } => Some(a),
+            _ => None,
+        }
+    }
+    pub fn audio_mut(&mut self) -> Option<&mut AudioParams> {
+        match self {
+            CueAction::Audio(a) | CueAction::LinkedAudioLighting { audio: a, .. } => Some(a),
+            _ => None,
+        }
+    }
+    /// The lighting look this cue fades to (lighting cues and linked cues).
+    pub fn look(&self) -> Option<&Vec<LightLevel>> {
+        match self {
+            CueAction::Lighting { look } | CueAction::LinkedAudioLighting { look, .. } => Some(look),
+            _ => None,
+        }
+    }
+    pub fn look_mut(&mut self) -> Option<&mut Vec<LightLevel>> {
+        match self {
+            CueAction::Lighting { look } | CueAction::LinkedAudioLighting { look, .. } => Some(look),
+            _ => None,
+        }
+    }
+    pub fn is_linked(&self) -> bool {
+        matches!(self, CueAction::LinkedAudioLighting { .. })
+    }
     pub fn target(&self) -> Target {
         match self {
-            CueAction::Audio(a) => Target::File(a.file.clone()),
+            CueAction::Audio(a) | CueAction::LinkedAudioLighting { audio: a, .. } => Target::File(a.file.clone()),
             CueAction::Fade { target, .. } | CueAction::Stop { target, .. } | CueAction::Start { target } | CueAction::Goto { target } | CueAction::Arm { target, .. } => Target::Cue(*target),
             CueAction::Network { patch, host, port, .. } => Target::Patch(if patch.is_empty() { format!("{host}:{port}") } else { patch.clone() }),
             CueAction::Custom { endpoint, .. } => Target::Patch(endpoint.clone()),
@@ -426,6 +476,32 @@ pub struct Cue {
     pub color: Option<[u8; 3]>,
     #[serde(default)]
     pub triggers: Triggers,
+    /// Sound from this cue keeps playing when later cues fire (false = it stops or fades
+    /// out when Space fires the next cue).
+    #[serde(default = "yes")]
+    pub keep_audio_playing: bool,
+    /// Fade-out time when the sound is stopped by the next GO (0 = stop at once).
+    #[serde(default = "one")]
+    pub stop_fade_duration: f32,
+    /// Linked (sound and lighting fire together) or separate.
+    #[serde(default)]
+    pub link_mode: LinkMode,
+    /// The partner cue it was linked with or separated from (to link them again).
+    #[serde(default)]
+    pub linked_cue_id: Option<CueId>,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+/// Whether a cue's sound and lighting fire together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkMode {
+    Linked,
+    #[default]
+    Separate,
 }
 
 impl Cue {
@@ -446,6 +522,10 @@ impl Cue {
             notes: String::new(),
             color: None,
             triggers: Triggers { osc: true, ..Default::default() },
+            keep_audio_playing: true,
+            stop_fade_duration: 1.0,
+            link_mode: LinkMode::Separate,
+            linked_cue_id: None,
         }
     }
     pub fn children(&self) -> &[Cue] {
@@ -585,11 +665,64 @@ pub struct WorkspaceSettings {
     /// Seed for shuffles and random groups (sessions are repeatable for testing).
     #[serde(default)]
     pub random_seed: u64,
+    /// What Space (GO) does when sound marked "stop on next" is playing.
+    #[serde(default)]
+    pub spacebar: SpacebarMode,
+    /// Crossfade time of Lighting Back (0 = snap).
+    #[serde(default = "half")]
+    pub light_back_fade: f32,
+    /// Which key steps the lighting back.
+    #[serde(default)]
+    pub light_back_key: BackKey,
+}
+
+fn half() -> f32 {
+    0.5
+}
+
+/// Space (GO) and sound set to stop on the next cue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SpacebarMode {
+    /// One press: the sound fades out as the next cue fires.
+    #[default]
+    StopAndGo,
+    /// Two presses: the first stops the sound (the next cue stays on standby), the second fires it.
+    StopThenGo,
+}
+
+impl SpacebarMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            SpacebarMode::StopAndGo => "Stop sound and GO (one press)",
+            SpacebarMode::StopThenGo => "Stop sound, then GO (two presses)",
+        }
+    }
+}
+
+/// The Lighting Back key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BackKey {
+    #[default]
+    Both,
+    Backspace,
+    ShiftLeft,
+}
+
+impl BackKey {
+    pub fn label(self) -> &'static str {
+        match self {
+            BackKey::Both => "Backspace or Shift+Left",
+            BackKey::Backspace => "Backspace",
+            BackKey::ShiftLeft => "Shift+Left",
+        }
+    }
 }
 
 impl Default for WorkspaceSettings {
     fn default() -> Self {
-        WorkspaceSettings { double_go_protection: 0.3, panic_duration: 1.0, stop_fade: 0.2, osc: OscSettings::default(), overrides: Overrides::default(), random_seed: 0 }
+        WorkspaceSettings { double_go_protection: 0.3, panic_duration: 1.0, stop_fade: 0.2, osc: OscSettings::default(), overrides: Overrides::default(), random_seed: 0, spacebar: SpacebarMode::StopAndGo, light_back_fade: 0.5, light_back_key: BackKey::Both }
     }
 }
 
@@ -814,6 +947,81 @@ impl Workspace {
             v.push(cue);
         }
     }
+    /// The cue a sound or lighting cue would link with: the partner it was separated from,
+    /// else the cue of the other kind right after it, else right before it.
+    pub fn link_partner(&self, id: CueId) -> Option<CueId> {
+        let c = self.find(id)?;
+        let sound = matches!(c.action, CueAction::Audio(_));
+        let light = matches!(c.action, CueAction::Lighting { .. });
+        if !sound && !light {
+            return None;
+        }
+        let fits = |o: &Cue| if sound { matches!(o.action, CueAction::Lighting { .. }) } else { matches!(o.action, CueAction::Audio(_)) };
+        if let Some(p) = c.linked_cue_id.and_then(|p| self.find(p)).filter(|p| fits(p)) {
+            return Some(p.id);
+        }
+        let loc = self.locate(id)?;
+        let sib = self.siblings(&loc);
+        if let Some(n) = sib.get(loc.index + 1).filter(|o| fits(o)) {
+            return Some(n.id);
+        }
+        loc.index.checked_sub(1).and_then(|i| sib.get(i)).filter(|o| fits(o)).map(|o| o.id)
+    }
+
+    /// Link a sound cue and a lighting cue into one cue that a single GO fires (the sound
+    /// cue keeps its place, number and timing; the lighting cue is folded into it).
+    pub fn link(&mut self, id: CueId) -> Result<CueId, String> {
+        let partner = self.link_partner(id).ok_or_else(|| "Put a lighting cue next to this sound cue (or a sound cue next to this lighting cue), then link them.".to_string())?;
+        let a = self.find(id).cloned().ok_or("cue not found")?;
+        let b = self.find(partner).cloned().ok_or("cue not found")?;
+        let (sound, light) = if matches!(a.action, CueAction::Audio(_)) { (a, b) } else { (b, a) };
+        let CueAction::Audio(audio) = sound.action.clone() else { return Err("no sound cue".into()) };
+        let CueAction::Lighting { look } = light.action.clone() else { return Err("no lighting cue".into()) };
+        self.remove(light.id);
+        let c = self.find_mut(sound.id).ok_or("cue not found")?;
+        c.action = CueAction::LinkedAudioLighting { audio, look, sound_offset: 0.0, light_offset: light.pre_wait.max(0.0), light_fade: light.duration.max(0.0) };
+        c.link_mode = LinkMode::Linked;
+        c.linked_cue_id = Some(light.id);
+        c.duration = 0.0;
+        if c.notes.is_empty() {
+            c.notes = light.notes.clone();
+        }
+        Ok(sound.id)
+    }
+
+    /// Split a linked cue back into a sound cue and a separate lighting cue (right after it,
+    /// with its own GO). Returns (sound cue, lighting cue).
+    pub fn separate(&mut self, id: CueId) -> Result<(CueId, CueId), String> {
+        let c = self.find(id).cloned().ok_or("cue not found")?;
+        let CueAction::LinkedAudioLighting { audio, look, sound_offset, light_offset, light_fade } = c.action.clone() else {
+            return Err("only a linked sound + lighting cue can be separated".into());
+        };
+        let light_id = match c.linked_cue_id {
+            Some(l) if self.find(l).is_none() && l != id => l,
+            _ => self.take_id(),
+        };
+        let number = if c.cue_number.is_empty() {
+            String::new()
+        } else {
+            [".5", ".1", ".2", ".3", ".4", ".6", ".7", ".8", ".9"].iter().map(|s| format!("{}{s}", c.cue_number)).find(|n| self.find_number(n).is_none()).unwrap_or_else(|| self.next_number())
+        };
+        let mut l = Cue::new(light_id, &number, &format!("{} (lights)", c.name), CueAction::Lighting { look });
+        l.pre_wait = light_offset;
+        l.duration = light_fade;
+        l.link_mode = LinkMode::Separate;
+        l.linked_cue_id = Some(id);
+        l.color = c.color;
+        let s = self.find_mut(id).ok_or("cue not found")?;
+        s.action = CueAction::Audio(audio);
+        s.pre_wait += sound_offset;
+        s.link_mode = LinkMode::Separate;
+        s.linked_cue_id = Some(light_id);
+        let container = self.locate(id).map(|l| l.container).unwrap_or(Container::List(0));
+        self.insert_after(Some(id), container, l);
+        self.next_id = self.next_id.max(light_id);
+        Ok((id, light_id))
+    }
+
     /// Move a cue up (-1) or down (+1) among its siblings.
     pub fn shift(&mut self, id: CueId, by: i32) {
         let Some(loc) = self.locate(id) else { return };
@@ -848,6 +1056,50 @@ mod tests {
         assert_eq!(j["skipIfDisarmed"], false);
         let back: Cue = serde_json::from_value(j).unwrap();
         assert_eq!(back, c);
+    }
+
+    #[test]
+    fn link_and_separate_sound_and_lighting() {
+        let mut ws = Workspace::default();
+        let mut s = Cue::new(1, "4", "Thunder", CueAction::Audio(AudioParams { file: "thunder.wav".into(), ..Default::default() }));
+        s.keep_audio_playing = false;
+        let mut l = Cue::new(2, "5", "Lightning flash", CueAction::Lighting { look: vec![LightLevel { name: "Cyc".into(), intensity: 1.0, color: [1.0, 1.0, 1.0] }] });
+        l.duration = 0.5;
+        l.pre_wait = 0.2;
+        ws.lists[0].cues = vec![s, l, Cue::new(3, "6", "After", CueAction::Memo)];
+        assert_eq!(ws.link_partner(2), Some(1), "a lighting cue finds the sound before it");
+        let id = ws.link(2).unwrap();
+        assert_eq!(id, 1);
+        let c = ws.find(1).unwrap();
+        assert_eq!(c.link_mode, LinkMode::Linked);
+        assert!(!c.keep_audio_playing, "the sound cue's own settings are kept");
+        assert!(matches!(&c.action, CueAction::LinkedAudioLighting { light_offset, light_fade, look, .. } if *light_offset == 0.2 && *light_fade == 0.5 && look.len() == 1));
+        assert_eq!(ws.lists[0].cues.len(), 2, "the lighting cue was folded in");
+        let j = serde_json::to_value(c).unwrap();
+        assert_eq!(j["type"], "linked_audio_lighting");
+        assert_eq!(j["linkMode"], "linked");
+        assert_eq!(j["lightFade"], 0.5);
+        assert_eq!(serde_json::from_value::<Cue>(j).unwrap(), *c);
+
+        let (s, l) = ws.separate(1).unwrap();
+        assert_eq!((s, l), (1, 2), "the lighting cue gets its old id back");
+        let rows: Vec<String> = ws.lists[0].cues.iter().map(|c| format!("{} {}", c.cue_number, c.action.type_name())).collect();
+        assert_eq!(rows, vec!["4 Audio", "4.5 Lighting", "6 Memo"]);
+        assert_eq!(ws.find(2).unwrap().linked_cue_id, Some(1));
+        assert_eq!(ws.find(2).unwrap().duration, 0.5);
+        assert!(ws.link(3).is_err(), "a memo has nothing to link with");
+        assert_eq!(ws.link(1).unwrap(), 1, "linking again uses the remembered partner");
+    }
+
+    #[test]
+    fn older_cues_keep_playing_by_default() {
+        let j = serde_json::json!({"id": 1, "cueNumber": "1", "name": "Bed", "type": "audio", "file": "bed.wav"});
+        let c: Cue = serde_json::from_value(j).unwrap();
+        assert!(c.keep_audio_playing);
+        assert_eq!(c.link_mode, LinkMode::Separate);
+        let s: WorkspaceSettings = serde_json::from_value(serde_json::json!({"doubleGoProtection": 0.3, "panicDuration": 1.0, "stopFade": 0.2})).unwrap();
+        assert_eq!(s.spacebar, SpacebarMode::StopAndGo);
+        assert_eq!(s.light_back_fade, 0.5);
     }
 
     #[test]

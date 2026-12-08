@@ -403,6 +403,20 @@ impl App {
                         }
                     }
                     "showmode" => app.show_rt.show_mode = true,
+                    // 0.10: states (Show States panel), nomast (masthead hidden), link (link /
+                    // separate the selected cue), keep=0|1 (selected cue's sound policy)
+                    "states" => app.prefs.show_states = true,
+                    "nomast" => app.prefs.show_masthead = false,
+                    "link" => {
+                        if let Some(id) = app.show_rt.sel {
+                            app.toggle_link(id, 0.0);
+                        }
+                    }
+                    "keep" => {
+                        if let Some(c) = app.show_rt.sel.and_then(|id| app.project.workspace.find_mut(id)) {
+                            c.keep_audio_playing = val != "0";
+                        }
+                    }
                     "settings" => app.show_rt.settings_open = true,
                     "live" => {
                         app.show_rt.live.open = true;
@@ -966,6 +980,9 @@ impl App {
             self.show_rt.hold = Default::default();
             self.show_rt.lights = None;
             self.show_rt.light_fade = None;
+            // Earlier looks belong to the old scene's rig.
+            self.show_rt.light_history.clear();
+            self.show_rt.light_label = crate::show::SCENE_AS_SAVED.into();
             // Displayed values glide to the new scene's values (fly cues, revolve, lifts).
             if !self.animate {
                 self.snap_display();
@@ -1008,6 +1025,15 @@ impl App {
             let paused = !active.is_empty() && active.iter().all(|i| i.state == crate::show::CueState::Paused);
             self.cmd(if paused { crate::show::Command::Resume(None) } else { crate::show::Command::Pause(None) });
             self.notify(if paused { "Resumed" } else { "Paused (P to resume)" }, now);
+        }
+        // Lighting Back: Backspace anywhere; Shift+Left in the Show workspace or Show Mode
+        // (elsewhere Shift+Left nudges the selected piece finely).
+        let show_keys = self.show_rt.operator || self.show_rt.show_mode;
+        if self.back_key_pressed(ctx, show_keys) {
+            self.lighting_back(now);
+            if show_keys {
+                return;
+            }
         }
         self.cue_hotkeys(ctx);
         if esc {

@@ -17,6 +17,12 @@
 //! - [`bridge`]: OSC over UDP and TCP (SLIP), the plain-text UDP port, reply ports and
 //!   `/listen` broadcasts.
 //! - [`osc`]: OSC 1.0 message encoding and decoding.
+//! - [`lighting`]: the lighting state history behind Lighting Back.
+//!
+//! Since 0.10: linked sound + lighting cues (one GO fires both, with their own offsets), the
+//! per-cue *Keep audio playing* / *Stop on next GO* policy with the workspace's Spacebar mode
+//! (stop and GO in one press, or stop first and GO on the next press), and link / separate
+//! helpers on the workspace.
 //!
 //! Everything here is plain Rust with no user-interface or platform code, so it is tested on
 //! its own (`cargo test -p stagecraft-showcontrol`).
@@ -25,6 +31,7 @@ pub mod bridge;
 pub mod command;
 pub mod connections;
 pub mod engine;
+pub mod lighting;
 pub mod model;
 pub mod osc;
 

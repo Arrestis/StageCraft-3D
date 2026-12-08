@@ -19,6 +19,13 @@ pub use stagecraft_showcontrol::model::{
     AudioParams, Container, ContinueMode, Cue, CueAction, CueId, CueList, Curve, GroupMode, LightLevel, MidiKind, MidiTrigger, MoveTarget, Route, SecondTrigger, StageMove, Workspace,
 };
 pub use stagecraft_showcontrol::Command;
+pub use stagecraft_showcontrol::model::SpacebarMode;
+
+/// An earlier lighting state for Lighting Back: None = the scene's own levels.
+pub type LightEntry = stagecraft_showcontrol::lighting::LightEntry<Option<Vec<(f32, [f32; 3])>>>;
+pub type LightHistory = stagecraft_showcontrol::lighting::LightingHistory<Option<Vec<(f32, [f32; 3])>>>;
+/// The lighting label before any lighting cue has run.
+pub const SCENE_AS_SAVED: &str = "Scene as saved";
 
 /// Show-network and device settings (saved with the project).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -275,6 +282,8 @@ pub struct PendingSound {
     pub cue: CueId,
     pub offset: f32,
     pub audition: bool,
+    /// Not before this time (a linked cue's sound offset).
+    pub at: f64,
 }
 
 /// Everything about the running show that isn't saved.
@@ -289,6 +298,10 @@ pub struct Runtime {
     pub pending: Vec<PendingSound>,
     pub moves: Vec<LiveMove>,
     pub light_fade: Option<LightFade>,
+    /// Earlier lighting states for Lighting Back (Backspace / Shift+Left).
+    pub light_history: LightHistory,
+    /// What produced the lighting showing now (a cue label, or the scene as saved).
+    pub light_label: String,
     /// Live levels and colours shown instead of the scene's, per fixture.
     pub lights: Option<Vec<(f32, [f32; 3])>>,
     pub hold: Hold,
@@ -339,6 +352,8 @@ pub struct Runtime {
     pub help_open: bool,
     pub help_chapter: usize,
     pub help_search: String,
+    /// When the show timer started (first GO), in app seconds.
+    pub show_started: Option<f64>,
 }
 
 impl Default for Runtime {
@@ -353,6 +368,8 @@ impl Default for Runtime {
             pending: Vec::new(),
             moves: Vec::new(),
             light_fade: None,
+            light_history: LightHistory::default(),
+            light_label: SCENE_AS_SAVED.into(),
             lights: None,
             hold: Hold::default(),
             operator: false,
@@ -388,6 +405,7 @@ impl Default for Runtime {
             help_open: false,
             help_chapter: 0,
             help_search: String::new(),
+            show_started: None,
         }
     }
 }

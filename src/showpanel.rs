@@ -27,6 +27,23 @@ pub fn mmss(s: f64) -> String {
     format!("{}:{:04.1}", (s / 60.0) as u32, s % 60.0)
 }
 
+/// Link / keep-playing badges after a cue's name in the list.
+fn badges(ui: &mut Ui, c: &Cue, ws: &Workspace) {
+    let small = |t: &str, col: Color32| RichText::new(t).size(10.5).strong().color(col);
+    if c.action.is_linked() {
+        ui.label(small("LINKED", Color32::from_rgb(70, 140, 220))).on_hover_text("One GO fires this cue's sound and lights together (Separate splits them)");
+    } else if let Some(p) = c.linked_cue_id.and_then(|p| ws.find(p)) {
+        ui.label(small("SEPARATE", Color32::from_gray(150))).on_hover_text(format!("Separated from {} – Link joins them again", p.label()));
+    }
+    if c.action.audio().is_some() {
+        if c.keep_audio_playing {
+            ui.label(small("KEEP PLAYING", Color32::from_rgb(90, 170, 90))).on_hover_text("The sound carries on when later cues fire, until a Stop / Fade cue, Panic or Hard Stop");
+        } else {
+            ui.label(small("STOP ON GO", Color32::from_rgb(220, 140, 50))).on_hover_text(format!("The next GO (Space) fades this sound out over {:.1} s", c.stop_fade_duration));
+        }
+    }
+}
+
 /// A coloured status disc with a symbol (like the reference operator screen).
 fn status_disc(ui: &mut Ui, fill: Color32, glyph: &str, hover: &str) {
     let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), Sense::hover());
@@ -76,10 +93,18 @@ impl App {
     // ------------------------------------------------------------------ layout
 
     pub fn operator_ui(&mut self, ui: &mut Ui, now: f64, detached: bool) {
-        egui::Panel::top("masthead").show(ui, |ui| self.masthead(ui, now));
+        egui::Panel::top("show_view_bar").show(ui, |ui| self.view_bar(ui, now));
+        if self.prefs.show_masthead {
+            egui::Panel::top("masthead").show(ui, |ui| self.masthead(ui, now));
+        }
         egui::Panel::left("show_side").resizable(true).default_size(230.0).min_size(200.0).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("side").auto_shrink([false, false]).show(ui, |ui| self.sidebar(ui, now));
         });
+        if self.prefs.show_states {
+            egui::Panel::left("show_states").resizable(true).default_size(270.0).min_size(220.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("states").auto_shrink([false, false]).show(ui, |ui| self.show_states_panel(ui, now));
+            });
+        }
         egui::Panel::right("show_right").resizable(true).default_size(420.0).min_size(330.0).show(ui, |ui| {
             egui::Panel::bottom("active_cues").resizable(true).default_size(240.0).min_size(120.0).show(ui, |ui| self.active_cues(ui));
             egui::CentralPanel::default().show(ui, |ui| {
@@ -101,6 +126,170 @@ impl App {
         });
     }
 
+    // ------------------------------------------------------------------ view options
+
+    /// The thin bar above the masthead: the View menu, and a compact GO when the masthead
+    /// is hidden.
+    fn view_bar(&mut self, ui: &mut Ui, now: f64) {
+        ui.horizontal(|ui| {
+            let mut changed = false;
+            ui.menu_button(RichText::new("👁 View").strong(), |ui| {
+                changed |= ui.checkbox(&mut self.prefs.show_masthead, "Time / Masthead").on_hover_text("The top bar: show clock, show timer, GO, Lighting Back, standby and countdowns").changed();
+                changed |= ui.checkbox(&mut self.prefs.show_states, "Show States").on_hover_text("A panel with the lighting now, earlier lighting states (Lighting Back), the sounds playing and every running cue's state").changed();
+            });
+            if ui.selectable_label(self.prefs.show_masthead, "⏱ Time / Masthead").on_hover_text("Show or hide the masthead").clicked() {
+                self.prefs.show_masthead = !self.prefs.show_masthead;
+                changed = true;
+            }
+            if ui.selectable_label(self.prefs.show_states, "📊 Show States").on_hover_text("Show or hide the Show States panel").clicked() {
+                self.prefs.show_states = !self.prefs.show_states;
+                changed = true;
+            }
+            if changed && !self.test_mode {
+                self.save_prefs(now);
+            }
+            if !self.prefs.show_masthead {
+                ui.separator();
+                let list = self.show_rt.active_list.min(self.project.workspace.lists.len().saturating_sub(1));
+                let standby = self.show_rt.engine.playhead(list).and_then(|id| self.project.workspace.find(id)).map(|c| c.label());
+                if ui.add_enabled(standby.is_some(), egui::Button::new(RichText::new(" GO ").strong().color(Color32::BLACK)).fill(GO_GREEN)).on_hover_text("Space").clicked() {
+                    self.go();
+                }
+                if ui.add_enabled(!self.show_rt.light_history.is_empty(), egui::Button::new("↶ Lighting Back")).on_hover_text(self.back_key_hint()).clicked() {
+                    self.lighting_back(now);
+                }
+                ui.label(RichText::new(format!("Standby: {}", standby.unwrap_or_else(|| "end of list".into()))).strong());
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.connection_badge_small(ui);
+            });
+        });
+    }
+
+    fn back_key_hint(&self) -> String {
+        format!("Step the lighting back to the previous state ({}). Sound keeps playing.", self.project.workspace.settings.light_back_key.label())
+    }
+
+    /// The venue's connection mode as a small badge.
+    fn connection_badge_small(&self, ui: &mut Ui) {
+        use stagecraft_showcontrol::connections::ConnectionMode;
+        let m = self.project.workspace.connections.mode;
+        let (txt, col) = match m {
+            ConnectionMode::Local => ("● Local", Color32::from_rgb(90, 170, 90)),
+            ConnectionMode::Network => ("● Network", Color32::from_rgb(70, 140, 220)),
+            ConnectionMode::Dmx => ("● DMX", Color32::from_rgb(200, 150, 40)),
+            ConnectionMode::Custom => ("● Custom", Color32::from_rgb(170, 110, 200)),
+        };
+        ui.label(RichText::new(txt).strong().color(col)).on_hover_text("Connection mode (Venue tab › Show Control & Connections)");
+    }
+
+    // ------------------------------------------------------------------ show states
+
+    fn show_states_panel(&mut self, ui: &mut Ui, now: f64) {
+        heading(ui, "Show States");
+        ui.label(RichText::new("Lighting now").strong());
+        egui::Frame::group(ui.style()).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(format!("💡 {}", self.show_rt.light_label)).size(14.0).strong().color(ACCENT));
+            let lights = self.state().lights.clone();
+            let cur = current_levels(&lights, &self.show_rt.lights);
+            let lit = cur.iter().filter(|(i, _)| *i > 0.01).count();
+            let fading = self.show_rt.light_fade.as_ref().map(|f| f.t < 0.0 || f.t < f.dur).unwrap_or(false);
+            ui.label(RichText::new(format!("{lit} of {} fixtures lit{}", lights.len(), if fading { " · fading" } else { "" })).size(12.0));
+            ui.horizontal_wrapped(|ui| {
+                for ((i, c), _) in cur.iter().zip(lights.iter()).take(40) {
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+                    let k = i.clamp(0.0, 1.0);
+                    ui.painter().rect_filled(r, 2.0, Color32::from_rgb((c[0] * k * 255.0) as u8, (c[1] * k * 255.0) as u8, (c[2] * k * 255.0) as u8));
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            let can = !self.show_rt.light_history.is_empty();
+            if ui.add_enabled(can, egui::Button::new(RichText::new("↶ Lighting Back").strong())).on_hover_text(self.back_key_hint()).clicked() {
+                self.lighting_back(now);
+            }
+            ui.label(RichText::new(format!("fade {:.1} s", self.project.workspace.settings.light_back_fade)).size(11.0).color(Color32::from_gray(140)));
+        });
+        ui.label(RichText::new("Earlier lighting states (newest first) – click one to go back to it").size(11.0).color(Color32::from_gray(140)));
+        let entries: Vec<String> = self.show_rt.light_history.entries().iter().map(|e| e.label.clone()).collect();
+        if entries.is_empty() {
+            ui.label(RichText::new("None yet – lighting cues add to this list.").color(Color32::from_gray(140)));
+        }
+        let mut pick = None;
+        for (i, l) in entries.iter().enumerate().rev().take(20) {
+            if ui.button(format!("↶ {l}")).clicked() {
+                pick = Some(i);
+            }
+        }
+        if let Some(i) = pick {
+            self.lighting_back_to(i, now);
+        }
+        ui.separator();
+        ui.label(RichText::new("Sounds playing").strong());
+        let ws = &self.project.workspace;
+        let sounds: Vec<(String, bool, CueState, bool)> = self
+            .show_rt
+            .engine
+            .active()
+            .iter()
+            .filter_map(|i| ws.find(i.cue).filter(|c| c.action.audio().is_some()).map(|c| (c.label(), c.keep_audio_playing, i.state, i.sound_stopped)))
+            .collect();
+        if sounds.is_empty() {
+            ui.label(RichText::new("No sound playing.").color(Color32::from_gray(140)));
+        }
+        for (label, keep, st, stopped) in sounds {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("🔊 {label}"));
+                if stopped || st == CueState::TailingOut {
+                    ui.label(RichText::new("fading out").size(11.0).color(Color32::from_rgb(200, 80, 70)));
+                } else if keep {
+                    ui.label(RichText::new("KEEP PLAYING").size(11.0).strong().color(Color32::from_rgb(90, 170, 90)));
+                } else {
+                    ui.label(RichText::new("STOPS ON NEXT GO").size(11.0).strong().color(Color32::from_rgb(220, 140, 50)));
+                }
+            });
+        }
+        let will_stop = self.show_rt.engine.stop_on_go(&self.project.workspace).len();
+        if will_stop > 0 {
+            let m = self.project.workspace.settings.spacebar;
+            ui.label(RichText::new(match m {
+                SpacebarMode::StopAndGo => format!("Next GO fades out {will_stop} sound(s) and fires the standby cue."),
+                SpacebarMode::StopThenGo => format!("Next GO only fades out {will_stop} sound(s); the GO after fires the standby cue."),
+            }).size(11.0).color(Color32::from_rgb(220, 140, 50)));
+        }
+        ui.separator();
+        ui.label(RichText::new("Stage").strong());
+        let scene = self.project.scenes.get(self.project.current).map(|s| s.name.clone()).unwrap_or_default();
+        ui.label(format!("🎭 {scene}"));
+        let held = !self.show_rt.moves.is_empty() || self.show_rt.hold.revolve.is_some() || self.show_rt.hold.pit.is_some() || self.show_rt.hold.lift.is_some() || self.show_rt.hold.batten_h.iter().any(|h| h.is_some());
+        if held {
+            ui.label(RichText::new(if self.show_rt.moves.is_empty() { "Stage positions held by cues" } else { "Stage moving" }).size(11.0).color(Color32::from_gray(150)));
+        }
+        ui.separator();
+        ui.label(RichText::new("Cue states").strong());
+        let ws = &self.project.workspace;
+        let rows: Vec<(String, &'static str)> = self.show_rt.engine.active().iter().filter_map(|i| ws.find(i.cue).map(|c| (c.label(), i.state.label()))).collect();
+        if rows.is_empty() {
+            ui.label(RichText::new("Nothing running.").color(Color32::from_gray(140)));
+        }
+        for (l, s) in rows {
+            ui.label(format!("{s}: {l}"));
+        }
+        let flags: Vec<(String, String)> = ws
+            .all_cues()
+            .into_iter()
+            .filter_map(|c| {
+                let f = self.show_rt.engine.flags.get(&c.id)?;
+                let what = if f.broken.is_some() { "broken" } else if f.disarmed { "disarmed" } else if f.overridden { "overridden" } else if f.warning.is_some() { "warning" } else { return None };
+                Some((c.label(), what.to_string()))
+            })
+            .collect();
+        for (l, w) in flags.iter().take(20) {
+            ui.label(RichText::new(format!("{w}: {l}")).size(11.5).color(if w == "broken" { Color32::from_rgb(220, 80, 70) } else { Color32::from_gray(150) }));
+        }
+    }
+
     // ------------------------------------------------------------------ 1. masthead
 
     fn masthead(&mut self, ui: &mut Ui, now: f64) {
@@ -109,14 +298,43 @@ impl App {
             let list = self.show_rt.active_list.min(self.project.workspace.lists.len().saturating_sub(1));
             let standby = self.show_rt.engine.playhead(list).and_then(|id| self.project.workspace.find(id)).cloned();
             let go = egui::Button::new(RichText::new("GO").size(40.0).strong().color(Color32::BLACK)).fill(GO_GREEN).min_size(egui::vec2(150.0, 86.0));
-            if ui.add_enabled(standby.is_some(), go).on_hover_text("Fire the standby cue and move on (Space)").clicked() {
+            let stops = self.show_rt.engine.stop_on_go(&self.project.workspace).len();
+            let go_tip = if stops > 0 { format!("Fire the standby cue and move on (Space). {stops} sound(s) set to Stop on next GO will fade out.") } else { "Fire the standby cue and move on (Space)".into() };
+            if ui.add_enabled(standby.is_some() || stops > 0, go).on_hover_text(go_tip).clicked() {
                 self.go();
             }
+            ui.vertical(|ui| {
+                let back = egui::Button::new(RichText::new("↶ Lighting\nBack").size(14.0).strong()).min_size(egui::vec2(88.0, 52.0));
+                if ui.add_enabled(!self.show_rt.light_history.is_empty(), back).on_hover_text(self.back_key_hint()).on_disabled_hover_text("No earlier lighting state yet").clicked() {
+                    self.lighting_back(now);
+                }
+                ui.label(RichText::new(format!("{} step(s)", self.show_rt.light_history.len())).size(11.0).color(Color32::from_gray(140)));
+            });
+            ui.add_space(4.0);
+            ui.vertical(|ui| {
+                ui.set_width(118.0);
+                ui.label(RichText::new(crate::clock::local_time_text()).monospace().size(22.0).strong()).on_hover_text("Time of day");
+                let show_t = self.show_rt.show_started.map(|t| now - t).unwrap_or(0.0);
+                ui.label(RichText::new(format!("Show {}", crate::clock::hms(show_t))).monospace().size(13.0)).on_hover_text("Time since the first GO (Reset sets it back to 0)");
+                let cur = self
+                    .show_rt
+                    .engine
+                    .active()
+                    .iter()
+                    .filter(|i| !i.preview && i.state == CueState::Running && i.parent.is_none())
+                    .filter_map(|i| i.length.map(|l| (i.cue, (l - i.run_t).max(0.0))))
+                    .next_back();
+                match cur.and_then(|(c, left)| self.project.workspace.find(c).map(|c| (c.cue_number.clone(), left))) {
+                    Some((n, left)) => ui.label(RichText::new(format!("Q{n} −{}", mmss(left))).monospace().size(13.0).color(GO_GREEN)).on_hover_text("Time left on the running cue"),
+                    None => ui.label(RichText::new("–").monospace().size(13.0).color(Color32::from_gray(140))),
+                };
+                ui.ctx().request_repaint_after_secs(0.5);
+            });
             ui.add_space(6.0);
             ui.vertical(|ui| {
-                ui.set_width(380.0);
+                ui.set_width(300.0);
                 egui::Frame::group(ui.style()).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-                    ui.set_width(360.0);
+                    ui.set_width(282.0);
                     match &standby {
                         Some(c) => {
                             ui.label(RichText::new(format!("Standby: Cue {}", if c.cue_number.is_empty() { "–" } else { &c.cue_number })).size(20.0).strong());
@@ -136,7 +354,7 @@ impl App {
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     ui.label("🔍");
-                    ui.add(egui::TextEdit::singleline(&mut self.show_rt.search).hint_text("Search cues").desired_width(170.0));
+                    ui.add(egui::TextEdit::singleline(&mut self.show_rt.search).hint_text("Search cues").desired_width(130.0));
                     if !self.show_rt.search.is_empty() && ui.small_button("✖").clicked() {
                         self.show_rt.search.clear();
                     }
@@ -179,6 +397,7 @@ impl App {
                 });
                 ui.horizontal(|ui| {
                     self.mode_toggle(ui);
+                    self.link_button(ui, now);
                     if ui.button(RichText::new("⚙ Show settings").size(14.0)).on_hover_text("OSC bridge, patches, DMX and MIDI").clicked() {
                         self.show_rt.settings_open = !self.show_rt.settings_open;
                     }
@@ -189,6 +408,41 @@ impl App {
             });
         });
         ui.add_space(4.0);
+    }
+
+    /// Link the selected sound cue with the lighting cue next to it, or separate a linked cue.
+    pub fn link_button(&mut self, ui: &mut Ui, now: f64) {
+        let sel = self.show_rt.sel.and_then(|id| self.project.workspace.find(id)).cloned();
+        let edit = !self.show_rt.show_mode;
+        let (txt, tip, can) = match &sel {
+            Some(c) if c.action.is_linked() => ("✂ Separate", "Split this cue into a sound cue and a lighting cue with their own GO".to_string(), true),
+            Some(c) if matches!(c.action, CueAction::Audio(_) | CueAction::Lighting { .. }) => {
+                let p = self.project.workspace.link_partner(c.id).and_then(|p| self.project.workspace.find(p)).map(|p| p.label());
+                match p {
+                    Some(p) => ("🔗 Link", format!("Link with {p}: one GO fires the sound and the lights together"), true),
+                    None => ("🔗 Link", "Put a lighting cue next to this sound cue (or a sound cue next to this lighting cue) to link them".to_string(), false),
+                }
+            }
+            _ => ("🔗 Link", "Select a sound cue or a lighting cue (or a linked cue to separate it)".to_string(), false),
+        };
+        let r = ui.add_enabled(can && edit, egui::Button::new(RichText::new(txt).size(14.0))).on_hover_text(&tip);
+        let r = if !edit { r.on_disabled_hover_text("Show Mode: switch to Edit Mode to link or separate cues") } else { r.on_disabled_hover_text(&tip) };
+        if r.clicked() {
+            if let Some(c) = sel {
+                self.toggle_link(c.id, now);
+            }
+        }
+    }
+
+    pub fn toggle_link(&mut self, id: CueId, now: f64) {
+        let linked = self.project.workspace.find(id).map(|c| c.action.is_linked()).unwrap_or(false);
+        let r = if linked { self.project.workspace.separate(id).map(|(_, l)| format!("Separated: the lights are now cue {}", self.project.workspace.find(l).map(|c| c.label()).unwrap_or_default())) } else { self.project.workspace.link(id).map(|s| { self.show_rt.sel = Some(s); "Linked: one GO now fires the sound and the lights".to_string() }) };
+        match r {
+            Ok(m) => self.notify(m, now),
+            Err(e) => self.notify(e, now),
+        }
+        self.show_rt.engine.sync(&self.project.workspace);
+        self.show_rt.last_check = -10.0;
     }
 
     fn mode_toggle(&mut self, ui: &mut Ui) {
@@ -208,6 +462,10 @@ impl App {
         if ui.add(big("⏮ Reset")).on_hover_text("Stop everything at once, playheads back to the top").clicked() {
             self.cmd(Command::Reset);
             self.reset_stage();
+            self.show_rt.show_started = None;
+        }
+        if ui.add_enabled(!self.show_rt.light_history.is_empty(), big("↶ Lighting Back")).on_hover_text(self.back_key_hint()).clicked() {
+            self.lighting_back(now);
         }
         if ui.add(big("⏸ Pause All")).on_hover_text("P").clicked() {
             self.cmd(Command::Pause(None));
@@ -290,7 +548,7 @@ impl App {
             .filter_map(|i| {
                 ws.find(i.cue).map(|c| {
                     let pre = i.state == CueState::PreWait;
-                    (c.id, c.label(), matches!(c.action, CueAction::Audio(_)), i.state, i.progress(), if pre { i.elapsed } else { i.run_t }, if pre { Some(i.pre_wait) } else { i.length }, i.preview)
+                    (c.id, c.label(), c.action.audio().is_some(), i.state, i.progress(), if pre { i.elapsed } else { i.run_t }, if pre { Some(i.pre_wait) } else { i.length }, i.preview)
                 })
             })
             .collect();
@@ -397,6 +655,12 @@ impl App {
                 }
             }
             CueAction::Lighting { look } => format!("look: {} lit", look.iter().filter(|l| l.intensity > 0.01).count()),
+            CueAction::LinkedAudioLighting { audio, look, light_fade, .. } => format!(
+                "{} + look ({} lit, {:.1} s)",
+                std::path::Path::new(&audio.file).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "(no sound)".into()),
+                look.iter().filter(|l| l.intensity > 0.01).count(),
+                light_fade
+            ),
             CueAction::Network { .. } => match c.action.target() {
                 Target::Patch(p) => format!("OSC → {p}"),
                 _ => "OSC".into(),
@@ -565,6 +829,7 @@ impl App {
                         if !c.notes.is_empty() {
                             r.on_hover_text(&c.notes);
                         }
+                        badges(ui, c, &self.project.workspace);
                     });
                     ui.label(self.describe(c));
                     let secs = |s: f32| if s > 0.0 { mmss(s as f64) } else { "–".into() };
@@ -574,7 +839,7 @@ impl App {
                         format!("{} / −{}", mmss(t), mmss((l - t).max(0.0)))
                     } else {
                         match &c.action {
-                        CueAction::Audio(a) => self.audio_len(c.id, a).map(|s| mmss(s as f64)).unwrap_or("…".into()),
+                        CueAction::Audio(a) | CueAction::LinkedAudioLighting { audio: a, .. } => self.audio_len(c.id, a).map(|s| mmss(s as f64)).unwrap_or("…".into()),
                         a if a.is_timed() => secs(c.duration),
                         _ => "–".into(),
                     }
@@ -663,6 +928,20 @@ impl App {
             if let Some(p) = rfd::FileDialog::new().add_filter("Sound", &["wav", "mp3", "ogg", "flac", "aif", "aiff"]).pick_file() {
                 let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                 self.insert_cue(CueAction::Audio(AudioParams { file: p.to_string_lossy().to_string(), ..Default::default() }), &name, inside);
+                self.preload_audio();
+            }
+            return;
+        }
+        if ui.button("🔗 Sound + Lights (linked; records the current look)…").on_hover_text("One cue whose GO plays a sound and fades the lights to the look showing now").clicked() {
+            ui.close();
+            if let Some(p) = rfd::FileDialog::new().add_filter("Sound", &["wav", "mp3", "ogg", "flac", "aif", "aiff"]).pick_file() {
+                let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                let look = self.record_look();
+                let audio = AudioParams { file: p.to_string_lossy().to_string(), ..Default::default() };
+                self.insert_cue(CueAction::LinkedAudioLighting { audio, look, sound_offset: 0.0, light_offset: 0.0, light_fade: 3.0 }, &name, inside);
+                if let Some(c) = self.show_rt.sel.and_then(|id| self.project.workspace.find_mut(id)) {
+                    c.link_mode = stagecraft_showcontrol::model::LinkMode::Linked;
+                }
                 self.preload_audio();
             }
             return;

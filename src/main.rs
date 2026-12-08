@@ -12,6 +12,7 @@ mod app;
 mod audio;
 mod builder;
 mod checks;
+mod clock;
 mod connpanel;
 mod custom;
 mod dmxin;

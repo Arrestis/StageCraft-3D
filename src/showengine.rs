@@ -46,10 +46,7 @@ impl App {
             .workspace
             .all_cues()
             .into_iter()
-            .filter_map(|c| match &c.action {
-                CueAction::Audio(a) => self.audio_source(c.id, a),
-                _ => None,
-            })
+            .filter_map(|c| c.action.audio().and_then(|a| self.audio_source(c.id, a)))
             .collect();
         if srcs.is_empty() {
             return;
@@ -105,6 +102,8 @@ impl App {
 
     /// Back to the scene as saved: drop held stage positions and live lighting.
     pub fn reset_stage(&mut self) {
+        self.show_rt.light_history.clear();
+        self.show_rt.light_label = SCENE_AS_SAVED.into();
         self.show_rt.hold = Hold::default();
         self.show_rt.lights = None;
         self.show_rt.moves.clear();
@@ -221,8 +220,11 @@ impl App {
         }
         self.show_rt.engine.sync(&self.project.workspace);
         self.show_rt.engine.tick(&self.project.workspace, dt as f64);
+        if self.show_rt.show_started.is_none() && self.show_rt.engine.is_running() {
+            self.show_rt.show_started = Some(now);
+        }
         self.run_effects(now);
-        self.retry_pending();
+        self.retry_pending(now);
         // Sounds that played out finish their cue.
         let done: Vec<u64> = match &self.show_rt.audio {
             Some(a) => {
@@ -239,6 +241,12 @@ impl App {
         for e in &events {
             match e {
                 Event::DoubleGoBlocked => self.notify("GO ignored (double-GO protection)", now),
+                Event::SoundStoppedForGo { cues, fired } => {
+                    let names: Vec<String> = cues.iter().filter_map(|c| self.project.workspace.find(*c)).map(|c| c.label()).collect();
+                    let msg = if *fired { format!("Stopped {}", names.join(", ")) } else { format!("Stopped {} – press GO (Space) again for the next cue", names.join(", ")) };
+                    self.show_rt.note(msg.clone());
+                    self.notify(msg, now);
+                }
                 Event::Warning(w) => self.notify(w.clone(), now),
                 Event::Skipped { cue, reason } => {
                     let n = self.project.workspace.find(*cue).map(|c| c.label()).unwrap_or_default();
@@ -316,6 +324,18 @@ impl App {
                     }
                     f.overridden = !ov.audio_out;
                 }
+                CueAction::LinkedAudioLighting { audio: a, look, .. } => {
+                    if a.file.is_empty() && a.embedded.is_none() {
+                        f.warning = Some("no sound file – lights only".into());
+                    } else if a.embedded.is_none() && !self.find_sound(&a.file).exists() {
+                        f.broken = Some("sound file not found".into());
+                    } else if let Some(Err(e)) = self.audio_source(c.id, a).and_then(|(k, _)| self.show_rt.audio.as_ref().and_then(|au| au.clip(&k))) {
+                        f.broken = Some(e);
+                    } else if look.is_empty() {
+                        f.warning = Some("no look recorded".into());
+                    }
+                    f.overridden = !ov.audio_out;
+                }
                 CueAction::Fade { target, .. } | CueAction::Stop { target, .. } if missing(*target) => f.broken = Some("its target cue is gone".into()),
                 CueAction::Start { target } | CueAction::Goto { target } | CueAction::Arm { target, .. } if *target == 0 || missing(*target) => f.broken = Some("no target cue".into()),
                 CueAction::Stage { scene: Some(s), .. } if *s >= n_scenes => f.broken = Some("that scene no longer exists".into()),
@@ -361,7 +381,34 @@ impl App {
                             if let Some((k, s)) = self.audio_source(cue, a) {
                                 self.show_rt.audio.get_or_insert_with(Default::default).load(&k, s);
                             }
-                            self.show_rt.pending.push(PendingSound { inst, cue, offset, audition });
+                            self.show_rt.pending.push(PendingSound { inst, cue, offset, audition, at: 0.0 });
+                        }
+                        CueAction::LinkedAudioLighting { audio, look, sound_offset, light_offset, light_fade } => {
+                            // The sound, after its own offset.
+                            match self.audio_source(cue, audio) {
+                                Some((k, s)) => {
+                                    self.show_rt.audio.get_or_insert_with(Default::default).load(&k, s);
+                                    let wait = (sound_offset - offset).max(0.0);
+                                    let into = (offset - sound_offset).max(0.0);
+                                    self.show_rt.pending.push(PendingSound { inst, cue, offset: into, audition, at: now + wait as f64 });
+                                }
+                                None => self.show_rt.engine.action_finished(inst),
+                            }
+                            // The lights (not in an audition), after theirs.
+                            if !audition {
+                                self.record_light_history(&c.label());
+                                let lights = self.state().lights.clone();
+                                let from = current_levels(&lights, &self.show_rt.lights);
+                                let to = look_for_rig(look, &lights, &from);
+                                let t = offset - light_offset;
+                                if *light_fade <= t {
+                                    self.show_rt.lights = Some(to);
+                                    self.show_rt.light_fade = None;
+                                } else {
+                                    self.show_rt.light_fade = Some(LightFade { from, to, t, dur: *light_fade, inst, paused: false });
+                                }
+                                self.work_mode = false;
+                            }
                         }
                         CueAction::Stage { scene, moves } => {
                             if let Some(i) = scene {
@@ -378,6 +425,7 @@ impl App {
                             }
                         }
                         CueAction::Lighting { look } => {
+                            self.record_light_history(&c.label());
                             let lights = self.state().lights.clone();
                             let from = current_levels(&lights, &self.show_rt.lights);
                             let to = look_for_rig(look, &lights, &from);
@@ -433,6 +481,13 @@ impl App {
                         self.show_rt.light_fade = None;
                     }
                 }
+                Effect::StopSound { inst, fade, .. } => {
+                    self.show_rt.pending.retain(|p| p.inst != inst);
+                    match (self.show_rt.voices.get(&inst), &self.show_rt.audio) {
+                        (Some(v), Some(a)) => a.mixer.lock().unwrap().fade_voice(*v, 0.0, fade, Curve::Linear, true),
+                        _ => self.show_rt.engine.action_finished(inst),
+                    }
+                }
                 Effect::Pause { inst, .. } | Effect::Resume { inst, .. } => {
                     let p = matches!(fx, Effect::Pause { .. });
                     if let (Some(v), Some(a)) = (self.show_rt.voices.get(&inst), &self.show_rt.audio) {
@@ -466,12 +521,16 @@ impl App {
     }
 
     /// Start sounds whose files have finished decoding.
-    fn retry_pending(&mut self) {
+    fn retry_pending(&mut self, now: f64) {
         let pending = std::mem::take(&mut self.show_rt.pending);
         let ap = self.project.workspace.audio_patch.clone();
         for p in pending {
             let Some(c) = self.project.workspace.find(p.cue).cloned() else { continue };
-            let CueAction::Audio(a) = &c.action else { continue };
+            let Some(a) = c.action.audio() else { continue };
+            if now < p.at {
+                self.show_rt.pending.push(p);
+                continue;
+            }
             let Some((key, _)) = self.audio_source(c.id, a) else {
                 self.show_rt.engine.action_finished(p.inst);
                 continue;
@@ -514,6 +573,10 @@ impl App {
                 return;
             }
             f.t += dt;
+            if f.t < 0.0 {
+                // A linked cue's lights waiting for their offset.
+                return;
+            }
             let x = Curve::SCurve.shape((f.t / f.dur.max(1e-3)).min(1.0));
             let v: Vec<(f32, [f32; 3])> = f
                 .from
@@ -527,6 +590,60 @@ impl App {
                 self.show_rt.light_fade = None;
             }
         }
+    }
+
+    // ------------------------------------------------------------------ lighting back
+
+    /// The lighting state showing now (the target of a fade in progress), for the history.
+    fn light_state_now(&self) -> Option<Vec<(f32, [f32; 3])>> {
+        match &self.show_rt.light_fade {
+            Some(f) => Some(f.to.clone()),
+            None => self.show_rt.lights.clone(),
+        }
+    }
+
+    /// Remember what was showing before a lighting change by `label`.
+    pub fn record_light_history(&mut self, label: &str) {
+        let before = self.light_state_now();
+        let was = std::mem::replace(&mut self.show_rt.light_label, label.to_string());
+        self.show_rt.light_history.record(was, before);
+    }
+
+    /// Lighting Back: fade to the previous lighting state. Sound keeps playing.
+    pub fn lighting_back(&mut self, now: f64) {
+        match self.show_rt.light_history.back() {
+            Some(e) => self.restore_light(e, now),
+            None => self.notify("Lighting Back: no earlier lighting state", now),
+        }
+    }
+
+    /// Go back to one of the earlier lighting states (0 = oldest) listed in Show States.
+    pub fn lighting_back_to(&mut self, index: usize, now: f64) {
+        if let Some(e) = self.show_rt.light_history.back_to(index) {
+            self.restore_light(e, now);
+        }
+    }
+
+    fn restore_light(&mut self, e: LightEntry, now: f64) {
+        let lights = self.state().lights.clone();
+        let from = current_levels(&lights, &self.show_rt.lights);
+        let to: Vec<(f32, [f32; 3])> = match &e.state {
+            Some(v) if v.len() == lights.len() => v.clone(),
+            _ => lights.iter().map(|l| (l.intensity, l.color)).collect(),
+        };
+        let fade = self.project.workspace.settings.light_back_fade.max(0.0);
+        if fade <= 0.0 {
+            self.show_rt.lights = e.state.clone().filter(|v| v.len() == lights.len());
+            self.show_rt.light_fade = None;
+        } else {
+            self.show_rt.light_fade = Some(LightFade { from, to, t: 0.0, dur: fade, inst: 0, paused: false });
+        }
+        if e.state.is_some() {
+            self.work_mode = false;
+        }
+        self.show_rt.light_label = e.label.clone();
+        self.show_rt.note(format!("Lighting Back → {}", e.label));
+        self.notify(format!("Lighting Back → {}", e.label), now);
     }
 
     // ------------------------------------------------------------------ stage controls from OSC
@@ -557,6 +674,7 @@ impl App {
                     self.work_mode = false;
                 }
             }
+            HostRequest::LightingBack => self.lighting_back(now),
             HostRequest::Pong(from) => self.notify(format!("Pong {from} – the connection works"), now),
         }
     }

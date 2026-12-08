@@ -59,6 +59,14 @@ Free and open-source software under the GNU GPL v3.
 - **Local sound and live cue adding** – sound cues play straight from disk through the
   computer's own audio (no network or other software); **Add Sound Cue** (button, Ctrl+Shift+A or
   drag-and-drop) adds cues while rehearsing or during the show.
+- **Linked or separate sound and lighting** – one GO can play a sound and fade the lights (each
+  with its own offset), or run them as two cues; **Link** / **Separate** with one click.
+- **Space to stop and advance, or keep playing** – per sound: keep playing across later cues, or
+  fade out on the next GO (one press stops and fires, or two presses); **Lighting Back**
+  (Backspace / Shift+Left) steps the lights back without touching sound.
+- **View › Time / Masthead and Show States** – hide the masthead, or show a panel with the lighting
+  now and its history, the sounds playing and every cue's state; clocks for time of day, show time
+  and the running cue.
 - **Detachable Show Player** – pop the operator screen out into its own window for another
   monitor and dock it back without stopping the show; `--show-player` starts straight into it.
 - **Venue connections** – Venue tab › Show Control & Connections: Local, External / Network,
@@ -101,7 +109,7 @@ Ready-made versions for every system are on the
 | --- | --- |
 | **Windows 10 / 11** | 64-bit (`x64`), 32-bit (`x86`) and ARM (`arm64`), each as an `.msi` installer, a portable `.zip` and a plain `.exe` |
 | **Windows 7, 8, 8.1** | 64-bit and 32-bit (`windows7-x64`, `windows7-x86`): `.msi`, portable `.zip`, `.exe` |
-| **macOS 11 or later** | One universal app for Apple Silicon and Intel Macs: `.dmg` and `.zip` |
+| **macOS 10.15.7 Catalina or later** | One universal app for Apple Silicon and Intel Macs: `.dmg` and `.zip` |
 | **Linux, PC and ARM** | For `x86_64` and `aarch64` (Raspberry Pi 4/5): AppImage and `.tar.gz` (any distribution), `.deb` (Debian, Ubuntu, Mint, Raspberry Pi OS), `.rpm` (Fedora, openSUSE, RHEL) and `.pkg.tar.zst` (Arch, Manjaro) |
 
 Each release lists exactly which file to pick and how to install it. The files aren't

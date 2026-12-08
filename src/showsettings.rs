@@ -46,6 +46,21 @@ impl App {
                         ui.add(egui::Slider::new(&mut st.double_go_protection, 0.0..=2.0).suffix(" s").text("Double-GO protection"));
                         ui.add(egui::Slider::new(&mut st.panic_duration, 0.0..=10.0).suffix(" s").text("Panic fade"));
                         ui.add(egui::Slider::new(&mut st.stop_fade, 0.0..=5.0).suffix(" s").text("Stop fade"));
+                        heading(ui, "Spacebar (GO) and sound");
+                        ui.label(RichText::new("When a sound set to Stop on next GO is playing:").size(12.0));
+                        for m in [stagecraft_showcontrol::model::SpacebarMode::StopAndGo, stagecraft_showcontrol::model::SpacebarMode::StopThenGo] {
+                            ui.radio_value(&mut st.spacebar, m, m.label());
+                        }
+                        ui.label(RichText::new("Sounds set to Keep audio playing carry on until a Stop / Fade cue, Panic or Hard Stop.").size(11.0).color(Color32::from_gray(140)));
+                        heading(ui, "Lighting Back");
+                        ui.horizontal(|ui| {
+                            ui.label("Key");
+                            for k in [stagecraft_showcontrol::model::BackKey::Both, stagecraft_showcontrol::model::BackKey::Backspace, stagecraft_showcontrol::model::BackKey::ShiftLeft] {
+                                ui.radio_value(&mut st.light_back_key, k, k.label());
+                            }
+                        });
+                        ui.add(egui::Slider::new(&mut st.light_back_fade, 0.0..=10.0).suffix(" s").text("Crossfade (0 = snap)"));
+                        ui.label(RichText::new("Steps the lights back to the previous state. Sound is never stopped by it.").size(11.0).color(Color32::from_gray(140)));
                         heading(ui, "OSC bridge (QLab-style)");
                         let o = &mut st.osc;
                         ui.checkbox(&mut o.enabled, "Listen for OSC");

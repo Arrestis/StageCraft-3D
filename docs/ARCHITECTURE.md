@@ -9,6 +9,7 @@ app/  (Cargo workspace, version shared through [workspace.package])
 ├── crates/showcontrol/        stagecraft-showcontrol – no UI, no audio, no platform code
 │   ├── model.rs               Workspace, CueList, CueCart, Cue, GroupMode, settings
 │   ├── engine.rs              the deterministic cue state machine
+│   ├── lighting.rs            lighting state history (Lighting Back)
 │   ├── command.rs             OSC command interface, permission scopes, replies, /listen
 │   ├── bridge.rs              OSC over UDP + TCP (SLIP), plain-text UDP, sessions
 │   └── osc.rs                 OSC 1.0 encode / decode
@@ -229,3 +230,21 @@ DMX in (round-trip tested); custom endpoints (`custom.rs`) send raw messages ove
 serial device on a background thread. The Venue tab's **Show Control & Connections** section
 shows a status light per connection and a **Test Connection** button; the Show Player's sidebar
 shows the matching badge.
+
+## v0.10.0 additions
+
+### Linked and separate sound + lighting
+
+`CueAction::LinkedAudioLighting { audio, look, soundOffset, lightOffset, lightFade }` (JSON `type: linked_audio_lighting`) is one cue that one GO fires. The engine emits a single `Effect::Start`; the host (`showengine.rs`) queues the sound for `now + soundOffset` and starts a `LightFade` whose clock begins at `-lightOffset`. The engine's instance gets `min_len = lightOffset + lightFade`, so the cue completes only when the host reports the sound finished **and** the lights are done. `Workspace::link` folds an adjacent (or remembered, via `linkedCueId`) sound + lighting pair into one linked cue; `Workspace::separate` splits it back into an audio cue and a lighting cue right after it with its own GO. `Cue.linkMode` is `linked` / `separate`.
+
+### Spacebar transport policy
+
+`Cue.keepAudioPlaying` (default true) and `Cue.stopFadeDuration`; `WorkspaceSettings.spacebar` = `stop_and_go` | `stop_then_go`. On `Command::Go` / `GoFrom` the engine first finds live sound instances whose cue has `keepAudioPlaying = false`: plain audio cues get `stop_inst` with their own fade; linked cues get `Effect::StopSound` (sound only; lights carry on) and `sound_stopped`. It then emits `Event::SoundStoppedForGo { cues, fired }`. In `stop_then_go` mode that press does not fire the standby cue. Chains (auto-continue / auto-follow) never trigger the policy, only GO.
+
+### Lighting history
+
+`lighting::LightingHistory<T>` stores the state showing **before** each lighting change (`record`), and `back` / `back_to` pop it; going back never records, so repeated Lighting Back walks further back. The app's `T` is `Option<Vec<(level, rgb)>>` (None = the scene's own levels). It is cleared when the scene changes. Inputs: Backspace / Shift+Left (`WorkspaceSettings.lightBackKey`), buttons, and OSC `/lightingBack` (`HostRequest::LightingBack`). Crossfade time: `lightBackFade`.
+
+### View options
+
+`Prefs.show_masthead` / `Prefs.show_states` (saved in settings.json) switch the masthead and the Show States panel; a slim view bar above the masthead always holds the View menu.
