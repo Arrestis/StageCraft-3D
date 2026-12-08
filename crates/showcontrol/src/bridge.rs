@@ -361,9 +361,19 @@ mod tests {
         c.send_to(&osc::encode(&OscMsg::new("/playhead", vec![])), "127.0.0.1:53917").unwrap();
         let mut t = TcpStream::connect("127.0.0.1:53917").unwrap();
         t.write_all(&slip_encode(&osc::encode(&OscMsg::new("/thump", vec![])))).unwrap();
+        // GO is handled before the pause is sent: the listeners are separate threads, so on a
+        // busy machine a later packet on another port can otherwise be read first.
+        let t0 = std::time::Instant::now();
+        while e.status(1).0 != CueState::Running && t0.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(50));
+            b.process(&mut ws, &mut e, false, 0);
+        }
         c.send_to(b"/pause\n", "127.0.0.1:53919").unwrap();
-        std::thread::sleep(Duration::from_millis(500));
-        b.process(&mut ws, &mut e, false, 0);
+        let t0 = std::time::Instant::now();
+        while e.status(1).0 != CueState::Paused && t0.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(50));
+            b.process(&mut ws, &mut e, false, 0);
+        }
         assert_eq!(e.status(1).0, CueState::Paused, "GO over UDP then pause over text");
         let mut buf = [0u8; 2048];
         let (n, _) = replies.recv_from(&mut buf).unwrap();
