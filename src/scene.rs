@@ -131,7 +131,7 @@ pub fn swing_point(l: V3, size: V3, h: &Hinge) -> V3 {
     v3(rel.x + hx, rel.y, rel.z + hz)
 }
 
-fn piece_geo(g: &mut Geo,p: &Piece, base: V3, rot: f32, obj: u32, highlight: bool) {
+pub fn piece_geo(g: &mut Geo, p: &Piece, base: V3, rot: f32, obj: u32, highlight: bool) {
     let sx = p.size[0] / p.base_size[0].max(1e-3);
     let sy = p.size[1] / p.base_size[1].max(1e-3);
     let sz = p.size[2] / p.base_size[2].max(1e-3);

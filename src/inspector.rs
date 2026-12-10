@@ -430,6 +430,21 @@ impl App {
             });
             ui.label(RichText::new(&p.category).color(Color32::from_gray(150)));
             moving_parts_bar(ui, p);
+            if let Some(mut r) = p.recipe.clone() {
+                // Made by Text to Object: its recipe.
+                egui::CollapsingHeader::new(RichText::new("✨ Built from words").strong()).id_salt("recipe").default_open(true).show(ui, |ui| {
+                    if !r.prompt.is_empty() {
+                        ui.label(RichText::new(format!("“{}”", r.prompt)).italics().size(12.0).color(Color32::from_gray(170)));
+                    }
+                    if ui.small_button("✏ Change the words…").on_hover_text("Open it in the Text to Object window").clicked() {
+                        action = 5;
+                    }
+                    if crate::recipepanel::recipe_editor(ui, &mut r, feet) {
+                        r.fit();
+                        crate::textobj::apply_recipe(p, r);
+                    }
+                });
+            }
             if p.template.is_some() {
                 flat_type_bar(ui, p, &lib);
                 template_editor(ui, p, feet);
@@ -443,7 +458,8 @@ impl App {
                     }
                 });
             } else {
-                egui::CollapsingHeader::new("Size").default_open(true).show(ui, |ui| {
+                let made = p.recipe.is_some();
+                egui::CollapsingHeader::new(if made { "Stretch overall" } else { "Size" }).default_open(!made).show(ui, |ui| {
                     len_edit(ui, "Width", &mut p.size[0], feet, 0.02, 30.0);
                     len_edit(ui, "Depth", &mut p.size[2], feet, 0.005, 30.0);
                     len_edit(ui, "Height", &mut p.size[1], feet, 0.005, 20.0);
@@ -539,6 +555,9 @@ impl App {
                 if ui.button("⭐ Save to my library").clicked() {
                     action = 4;
                 }
+                if ui.button("⬇ Snap to surface").on_hover_text("Stand it on the stage floor, or on top of whatever is underneath").clicked() {
+                    action = 6;
+                }
             });
         }
         if let Some((x, z)) = world_xz {
@@ -560,7 +579,7 @@ impl App {
             2 => self.delete_selected(),
             3 => {
                 let p = self.state().pieces[idx].clone();
-                let item = LibItem { name: p.name.clone(), category: "Custom".into(), material: p.material, color: p.color, parts: scaled_parts(&p), template: None };
+                let item = LibItem { name: p.name.clone(), category: "Custom".into(), material: p.material, color: p.color, parts: scaled_parts(&p), template: None, recipe: None };
                 self.builder = Some(Builder { item, editing_piece: Some(p.id), editing_lib: None, preview_on_stage: false });
             }
             4 => {
@@ -568,8 +587,16 @@ impl App {
                 // Keep the settings (so the saved piece stays adjustable) unless it was stretched.
                 let unstretched = (0..3).all(|i| (p.size[i] - p.base_size[i]).abs() < 1e-3);
                 let template = if unstretched { p.template.clone() } else { None };
-                self.project.custom_library.push(LibItem { name: p.name.clone(), category: "Custom".into(), material: p.material, color: p.color, parts: scaled_parts(&p), template });
+                let recipe = if unstretched { p.recipe.clone() } else { None };
+                let category = if recipe.is_some() { crate::textobj::CATEGORY } else { "Custom" };
+                self.project.custom_library.push(LibItem { name: p.name.clone(), category: category.into(), material: p.material, color: p.color, parts: scaled_parts(&p), template, recipe });
                 self.notify(format!("Saved '{}' to My custom pieces", p.name), now);
+            }
+            5 => self.edit_piece_words(idx),
+            6 => {
+                let y = crate::textobj::surface_under(&self.project, &self.disp, idx);
+                self.state_mut().pieces[idx].pos[1] = y;
+                self.notify(if y > 0.005 { "Standing on what's underneath" } else { "Standing on the stage floor" }, now);
             }
             _ => {}
         }

@@ -19,6 +19,7 @@ impl App {
             color: [176, 150, 120],
             parts: vec![Part { shape: Shape::Box, offset: [0.0, 0.0, 0.0], size: [1.2, 0.9, 0.6], rot: 0.0, color: None, material: None, hinge: None }],
             template: None,
+            recipe: None,
         });
         self.builder = Some(Builder { item, editing_piece: None, editing_lib: None, preview_on_stage: true });
     }
@@ -80,6 +81,9 @@ impl App {
                     if ui.button("▲ Cone").clicked() {
                         add_part = Some((Shape::Cone, [0.6, 0.8, 0.6], 0.0));
                     }
+                    if ui.button("⌂ Gable roof").on_hover_text("Two slopes meeting at a ridge, like a house").clicked() {
+                        add_part = Some((Shape::GableShell(0.88), [1.6, 0.7, 1.6], 0.0));
+                    }
                     if ui.button("🚪 Door leaf").on_hover_text("A hinged panel that swings open and shut").clicked() {
                         add_hinged = Some((Shape::Box, [0.9, 2.1, 0.04], -1, "Door"));
                     }
@@ -111,7 +115,7 @@ impl App {
                     for (i, p) in b.item.parts.iter_mut().enumerate() {
                         egui::CollapsingHeader::new(format!("{}. {}", i + 1, p.shape.label())).id_salt(("part", i)).default_open(i == last).show(ui, |ui| {
                             egui::ComboBox::from_id_salt(("shape", i)).selected_text(p.shape.label()).show_ui(ui, |ui| {
-                                for s in [Shape::Box, Shape::Cylinder, Shape::Cone, Shape::Sphere, Shape::Ramp, Shape::Stairs(4), Shape::ArchTop] {
+                                for s in [Shape::Box, Shape::Cylinder, Shape::Cone, Shape::Sphere, Shape::Ramp, Shape::Stairs(4), Shape::ArchTop, Shape::Gable, Shape::GableShell(0.88), Shape::Hip(0.5), Shape::Bevel(0.8, 0.8)] {
                                     let is = std::mem::discriminant(&p.shape) == std::mem::discriminant(&s);
                                     if ui.selectable_label(is, s.label()).clicked() {
                                         p.shape = s;
@@ -204,6 +208,8 @@ impl App {
                             p.material = item.material;
                             p.color = item.color;
                             p.template = item.template.clone();
+                            // Changed by hand: no longer what its recipe says.
+                            p.recipe = None;
                         }
                         self.notify("Piece updated", now);
                     }

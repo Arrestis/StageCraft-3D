@@ -9,10 +9,10 @@
 //!
 //! Markup in manual.txt (one item per line, blank lines between paragraphs):
 //! `# Chapter` (starts a new page), `## Heading`, `- bullet`, `> tip`,
-//! `![caption](images/file.png)`, `@version` is replaced by the app version. Other lines are
+//! `![caption](images/file.png)`, `| table | row |` (the first row is the heading),
+//! `@version` is replaced by the app version. Other lines are
 //! joined into paragraphs.
 
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 const W: f32 = 595.0;
@@ -66,6 +66,21 @@ fn ansi(c: char) -> u8 {
         c if (c as u32) < 0x100 && (c as u32) >= 0x20 => c as u32 as u8,
         _ => b'?',
     }
+}
+
+/// Icons and emoji the PDF's built-in fonts don't have are left out (they'd print as "?").
+fn printable(s: &str) -> String {
+    let t: String = s
+        .chars()
+        .filter_map(|c| match c {
+            '→' => Some('›'),
+            '−' => Some('–'),
+            '“' | '”' | '‘' | '’' | '–' | '—' | '•' | '…' | '›' | '‹' | '€' => Some(c),
+            c if (c as u32) < 0x100 => Some(c),
+            _ => None,
+        })
+        .collect();
+    t.split_whitespace().collect::<Vec<_>>().join(" ").replace(" ,", ",").replace(" .", ".")
 }
 
 fn width(s: &str, f: Font, size: f32) -> f32 {
@@ -147,7 +162,6 @@ impl Doc {
     }
     fn text(&mut self, x: f32, y: f32, s: &str, f: Font, size: f32, grey: f32) {
         let p = self.page();
-        let _ = write!(String::new(), "");
         p.ops.extend_from_slice(format!("BT {grey:.2} g /{} {size} Tf {x:.1} {y:.1} Td (", f.name()).as_bytes());
         p.ops.extend_from_slice(&esc(s));
         p.ops.extend_from_slice(b") Tj ET\n");
@@ -164,6 +178,40 @@ impl Doc {
             let y = self.y;
             self.text(MARGIN + indent, y, &line, f, size, grey);
         }
+    }
+    /// A table: the first row is the heading. Columns share the width by how much is in them.
+    fn table(&mut self, rows: &[Vec<String>]) {
+        let Some(n) = rows.iter().map(|r| r.len()).max().filter(|n| *n > 0) else { return };
+        let size = 9.5;
+        let lead = size * 1.32;
+        let pad = 5.0;
+        // Wide enough for the longest word group, within reason.
+        let want: Vec<f32> = (0..n).map(|c| rows.iter().filter_map(|r| r.get(c)).map(|t| width(t, if c == 0 { Font::Bold } else { Font::Regular }, size)).fold(30.0, f32::max).min(if c == 0 { 130.0 } else { 260.0 }) + 2.0 * pad).collect();
+        let total: f32 = want.iter().sum();
+        let cols: Vec<f32> = want.iter().map(|w| w / total * TEXT_W).collect();
+        self.y -= 2.0;
+        for (k, r) in rows.iter().enumerate() {
+            let cells: Vec<Vec<String>> = (0..n).map(|c| wrap(r.get(c).map(|s| s.as_str()).unwrap_or(""), if c == 0 || k == 0 { Font::Bold } else { Font::Regular }, size, cols[c] - 2.0 * pad)).collect();
+            let h = cells.iter().map(|c| c.len().max(1)).max().unwrap_or(1) as f32 * lead + 5.0;
+            // Keep the heading with the row under it.
+            self.need(if k == 0 { h * 3.0 } else { h });
+            let top = self.y;
+            if k == 0 {
+                self.rect(MARGIN, top - h, TEXT_W, h, [0.91, 0.86, 0.76]);
+            } else {
+                self.rect(MARGIN, top - h, TEXT_W, 0.5, [0.82, 0.82, 0.82]);
+            }
+            let mut x = MARGIN;
+            for (c, lines) in cells.iter().enumerate() {
+                for (j, l) in lines.iter().enumerate() {
+                    let f = if c == 0 || k == 0 { Font::Bold } else { Font::Regular };
+                    self.text(x + pad, top - 1.0 - lead * (j as f32 + 1.0), l, f, size, 0.12);
+                }
+                x += cols[c];
+            }
+            self.y = top - h;
+        }
+        self.y -= 8.0;
     }
     fn image(&mut self, path: &Path, caption: &str) {
         let img = match image::open(path) {
@@ -223,9 +271,19 @@ fn build(src: &str, base: &Path, version: &str) -> Doc {
         }
         para.clear();
     };
+    let mut table: Vec<Vec<String>> = Vec::new();
     for raw in src.lines() {
         let line = raw.trim_end().replace("@version", version);
+        let line = if line.trim_start().starts_with("![") { line } else { printable(&line) };
         let t = line.trim();
+        if let Some(row) = t.strip_prefix('|') {
+            flush(&mut d, &mut para);
+            table.push(row.trim_end_matches('|').split('|').map(|c| c.trim().to_string()).collect());
+            continue;
+        }
+        if !table.is_empty() {
+            d.table(&std::mem::take(&mut table));
+        }
         if t.is_empty() {
             flush(&mut d, &mut para);
         } else if let Some(h) = t.strip_prefix("# ") {
@@ -272,7 +330,7 @@ fn build(src: &str, base: &Path, version: &str) -> Doc {
             d.y -= 12.0;
         } else if t.starts_with("![") {
             flush(&mut d, &mut para);
-            let cap = t.trim_start_matches("![").split("](").next().unwrap_or("").to_string();
+            let cap = t.trim_start_matches("![").split("](").next().map(printable).unwrap_or_default();
             let file = t.split("](").nth(1).map(|s| s.trim_end_matches(')')).unwrap_or("");
             d.image(&base.join(file), &cap);
         } else {
@@ -283,6 +341,7 @@ fn build(src: &str, base: &Path, version: &str) -> Doc {
         }
     }
     flush(&mut d, &mut para);
+    d.table(&table);
     d
 }
 
@@ -292,7 +351,7 @@ fn write_pdf(d: &Doc, out: &Path, version: &str) -> std::io::Result<()> {
     // Object numbers: 1 catalog, 2 pages, 3-5 fonts, 6 info, then images, then page+content pairs.
     let n_img = d.images.len();
     let first_page = 7 + n_img;
-    let mut obj = |pdf: &mut Vec<u8>, offsets: &mut Vec<usize>, body: &[u8]| {
+    let obj = |pdf: &mut Vec<u8>, offsets: &mut Vec<usize>, body: &[u8]| {
         offsets.push(pdf.len());
         let n = offsets.len();
         pdf.extend_from_slice(format!("{n} 0 obj\n").as_bytes());
@@ -359,9 +418,22 @@ fn main() {
 /// The same manual as Markdown (docs/MANUAL.md), for reading on GitHub.
 fn markdown(src: &str, version: &str) -> String {
     let mut out = format!("<!-- Made by tools/manual from docs/manual/manual.txt – edit that file, then run: cargo run -p stagecraft-manual --release -->\n\n# Stagecraft 3D – User & Operator Manual\n\nVersion {version} · by Doug Rumble · also as a [PDF](Stagecraft-3D-Manual.pdf) and inside the app (F1).\n\n");
+    let mut in_table = false;
     for raw in src.lines() {
         let line = raw.trim_end().replace("@version", version);
         let t = line.trim_start();
+        if let Some(row) = t.strip_prefix('|') {
+            out.push_str(t);
+            out.push('\n');
+            if !in_table {
+                // Markdown wants a rule under the heading.
+                let n = row.trim_end_matches('|').split('|').count();
+                out.push_str(&format!("|{}\n", " --- |".repeat(n)));
+            }
+            in_table = true;
+            continue;
+        }
+        in_table = false;
         if let Some(h) = t.strip_prefix("# ") {
             out.push_str(&format!("\n## {h}\n"));
         } else if let Some(h) = t.strip_prefix("## ") {
@@ -389,6 +461,19 @@ mod tests {
         let l = wrap("one two three four five six seven eight nine ten", Font::Regular, 11.0, 80.0);
         assert!(l.len() > 2 && l.iter().all(|x| width(x, Font::Regular, 11.0) <= 80.0 || !x.contains(' ')));
         assert_eq!(esc("a (b) – c\\"), b"a \\(b\\) \x96 c\\\\".to_vec());
+    }
+
+    #[test]
+    fn tables_and_icons() {
+        assert_eq!(printable("🔗 Link → done"), "Link › done");
+        let src = "# C\n\n| Word | Means |\n| box | A box |\n\nAfter.";
+        let d = build(src, Path::new("."), "1");
+        let ops = String::from_utf8_lossy(&d.pages[1].ops).to_string();
+        assert!(ops.contains("(box)") && ops.contains("(A box)") && ops.contains("(After.)"));
+        assert!(markdown(src, "1").contains("| Word | Means |\n| --- | --- |\n| box | A box |"));
+        // A long table runs on to the next page.
+        let long: String = (0..120).map(|i| format!("| w{i} | means {i} |\n")).collect();
+        assert!(build(&format!("# C\n\n| a | b |\n{long}"), Path::new("."), "1").pages.len() >= 4);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 # Stagecraft 3D – User & Operator Manual
 
-Version 0.10.0 · by Doug Rumble · also as a [PDF](Stagecraft-3D-Manual.pdf) and inside the app (F1).
+Version 0.11.0 · by Doug Rumble · also as a [PDF](Stagecraft-3D-Manual.pdf) and inside the app (F1).
 
 
 ## Welcome
@@ -11,13 +11,14 @@ Stagecraft 3D helps you plan a show and then run it. You pick a real theatre, pu
 
 Everything happens on your own computer. Sound files play straight from your disk through the computer's own sound output: no internet, no network and no other sound software are needed. You can use Stagecraft backstage, in a hall with no Wi-Fi, or on a laptop on the stage manager's desk.
 
-This is the User & Operator Manual for version 0.10.0. It is written for directors, stage managers, operators and technicians. You don't need to know anything about computers, 3D design or show-control software. The same manual is built into the program: press F1, or File › User & Operator Manual.
+This is the User & Operator Manual for version 0.11.0. It is written for directors, stage managers, operators and technicians. You don't need to know anything about computers, 3D design or show-control software. The same manual is built into the program: press F1, or File › User & Operator Manual.
 
 
 ### What you can do
 
 - Choose one of the built-in theatres, or add your own.
 - Build the set from ready-made furniture and scenery, or make your own pieces.
+- Describe a piece of scenery in plain English and have Stagecraft build it.
 - Hang lights, aim them, colour them and patch them to a lighting desk.
 - Save different scenes, such as Act 1 Scene 1 and Act 1 Scene 2.
 - Run the show from cue lists and cue carts, with sound cues that play straight from your computer.
@@ -82,6 +83,7 @@ Your theatres are kept in My venues. You can save a theatre with its whole light
 Open the Pieces tab and click any piece to add it to the stage. Drag a piece to move it. Hold Shift while dragging to raise it. The arrow keys nudge it, Q and E turn it, and Delete removes it.
 
 - The inspector on the right changes the selected piece: its size, colour, doors and drawers.
+- Text to Object builds scenery from a description (see the next chapter).
 - Build Custom Piece lets you make your own scenery from boxes, columns, ramps, stairs and doors.
 - Hinged flats can be joined edge to edge and folded like a book flat.
 - Red outlines warn you when a piece is off the stage, in the audience's sightlines, on a curtain line or too tall.
@@ -95,6 +97,233 @@ Click a fly bar or curtain in the 3D view, or in the outliner, to fly it in or o
 ### Scenes
 
 The Scenes tab keeps different layouts of the stage, for example the parlour and the garden. Each scene remembers where every piece is, the fly heights, the curtains, the revolve and the lighting. Click a scene to watch the stage change.
+
+
+## Text to Object: say it, build it
+
+Describe a piece of scenery in plain English and Stagecraft builds it – from its own tools, on your own computer, with no internet. The finished object goes into your Object Library and onto the stage, ready to move.
+
+![The Text to Object window: the description, a live picture, the build steps and the Build it button](manual/images/text-object.png)
+
+
+### Build your first object
+
+- Open the Pieces tab. The Text to Object box is at the top.
+- Type: create a box 1m x 2m with a door in the front and a house style triangular roof
+- A green line says what Stagecraft understood. Press Build it, or the Enter key.
+
+Three things happen. A little house, 1 metre wide and 2 metres deep, appears on the stage in a clear spot, standing on the floor and facing the audience. It is kept in your library under Generated / Custom Scenic. And it is selected, so you can move it straight away. If it isn't what you wanted, Ctrl+Z takes it back.
+
+
+### Writing a description
+
+Say what it is, how big it is, and what it has. Join the parts with the words “with” and “and”, or with commas.
+
+- Start with a shape: a box, a wall, a platform, stairs, an arch, a column, a house, a room.
+- Then the size: 1m x 2m is width by depth, and 1m x 2m x 2.4m adds the height. For walls, flats, arches and frames, two sizes are width by height. You can also say 2m wide, 3m tall and 10cm thick, and use metres, centimetres, millimetres, feet or inches.
+- Then what to cut into it: with a door in the front, two windows on the left, an open back.
+- Then the top: with a triangular roof, a hip roof, a flat roof.
+- Put colours and materials before the thing they describe: brick walls, a red door, a steep grey roof.
+
+Left and right are as the audience sees them, and the front faces the audience. If you leave a size out, Stagecraft uses a usual one and tells you.
+
+> Tip: more examples – a brick wall 4m wide and 3m tall with a door in the centre and two windows. A platform 3m x 2m x 0.6m with stairs on the left and a ramp on the right. A red wooden shed 2m x 1.5m with a steep grey roof and a green door.
+
+Words Stagecraft doesn't know are listed in amber under the box; everything else is still built.
+
+
+### The recipe: check it and change it
+
+Press Recipe to open the Text to Object window. It shows a live picture (drag it to look round), the Build steps – every tool Stagecraft will use, in order – and the Recipe, where you can change anything: sizes, wall thickness, where each door and window goes, the steepness and colour of the roof, and materials. + Add a part adds stairs, columns, more walls and so on. Put it chooses between a clear spot and the place you last clicked on the stage floor.
+
+Changing the words starts the recipe again from the new words.
+
+
+### Find it and use it again
+
+Generated objects are in the Pieces tab under Generated / Custom Scenic, with a picture of each. They are saved in the project, so they are there for every scene and every theatre.
+
+- Click the picture or + Add to put another one on the stage.
+- Edit opens its words and recipe. Change it in the library replaces the saved one; Build as a new object keeps both.
+- Type in the name to rename it. The other buttons duplicate and delete it.
+- From your other projects lists objects you made in any project on this computer.
+
+
+### Change one that's on the stage
+
+Click it. Its recipe is in the inspector on the right, under Built from words, and changes as you watch; only that one changes. Doors open and shut like any other (key O). Change the words opens it in the Text to Object window.
+
+
+### Handles, undo and redo
+
+![The handles round a selected piece: arrows move it, white squares push and pull its sides and top, the yellow ring turns it](manual/images/handles.png)
+
+Every selected piece has handles in the 3D view. The Handles button in the top bar hides them.
+
+- Arrows move it: red across the stage, blue up and downstage, green up and down.
+- White squares push and pull a side or the top. The opposite side stays still, and doors and windows keep their size.
+- The yellow ring turns it.
+- Snap to surface (in the inspector) stands it on the floor, or on top of whatever is under it.
+
+Ctrl+Z undoes the last change to the set, and Ctrl+Y (or Ctrl+Shift+Z) puts it back. There are buttons next to the File menu. Undo covers pieces, scenes, rigging, lights, the theatre and your library. It never changes your cues, and it is off in Show Mode.
+
+
+## Build Keywords reference
+
+Every word Text to Object understands. The same list is in the program: press Build Keywords in the Pieces tab, click a word to add it, or press the arrow beside it to try an example.
+
+![The Build Keywords guide next to the Text to Object window](manual/images/build-keywords.png)
+
+
+### Base shapes & scenic pieces
+
+Start with one of these.
+
+| Keyword | What it does | Example |
+| --- | --- | --- |
+| box | A box, solid or hollow | a box 1m x 2m x 1m |
+| cube | A box the same size every way | a cube 1m |
+| wall | A straight wall | a wall 4m x 3m |
+| flat | A scenic flat | a flat 1.2m x 2.4m |
+| platform | A raised platform (rostrum) | a platform 2.4m x 1.2m x 0.4m |
+| riser | A low platform | a riser 2m x 1m x 20cm |
+| stage | A large platform | a stage 4m x 3m x 0.6m |
+| cylinder | A round block | a cylinder 60cm x 1m |
+| column | A column with a base and a top | a column 3m tall |
+| pillar | The same as a column | a pillar 40cm x 3m |
+| arch | An arch to walk through | an arch 2m wide and 3m tall |
+| stairs | A flight of stairs | stairs 1m wide and 0.9m high |
+| steps | The same as stairs; a number sets how many | 5 steps 1m wide |
+| ramp | A sloping ramp | a ramp 1.2m wide 2.4m long 0.4m high |
+| table | A table with four legs | a table 1.4m x 80cm x 75cm |
+| crate | A wooden crate | a crate 60cm |
+| frame | An empty frame or portal | a frame 1.2m x 2.2m |
+| house | A box with a door and a roof | a house 2.4m x 2.4m |
+| shed | A small house (also hut, booth, cottage) | a shed 2m x 1.5m |
+| room | Three walls, open to the audience (a box set) | a room 5m x 4m x 3m |
+| tower | A tall box | a tower 1.5m x 1.5m x 4m |
+| bench | A low table to sit on | a bench 1.5m wide |
+| cone | A cone | a cone 80cm x 1.2m |
+| ball | A ball | a ball 60cm |
+
+
+### Dimensions & units
+
+Give sizes in any of these. With no unit, sizes are in metres (or feet, if you work in feet).
+
+| Keyword | What it does | Example |
+| --- | --- | --- |
+| m | Metres | a box 1m x 2m x 1m |
+| cm | Centimetres | a box 100cm x 200cm x 100cm |
+| mm | Millimetres | a box 1000mm x 2000mm x 900mm |
+| ft | Feet (also 6'6") | a flat 4ft x 8ft |
+| in | Inches | a crate 24in |
+| W x D | Width x depth (walls and flats: width x height) | a box 1m x 2m |
+| W x D x H | Width x depth x height | a box 1m x 2m x 2.4m |
+| wide | Width, across the stage | a box 2m wide 1m deep 1m high |
+| deep | Depth, front to back | a box 2m wide 1m deep 1m high |
+| long | Length | a wall 3m long and 2.4m tall |
+| tall | Height | a wall 3m wide and 2.4m tall |
+| high | Height | a box 1m x 2m and 2.4m high |
+| thick | Thickness of a wall | a wall 3m x 2.4m and 10cm thick |
+| wall thickness | Thickness of a hollow box's walls | a hollow box 2m x 2m x 2m with wall thickness 5cm |
+| diameter | Distance across something round | a cylinder 1m diameter and 2m tall |
+| degrees | How steep a roof is | a box 2m x 2m with a gable roof 45 degrees |
+
+
+### Openings & cut-outs
+
+Cut these into a box or a wall. Say which side they're on.
+
+| Keyword | What it does | Example |
+| --- | --- | --- |
+| door | A doorway with a frame and a door that opens | a wall 3m x 2.6m with a door |
+| double doors | Two doors side by side | a wall 4m x 2.8m with double doors |
+| doorway | A doorway with no door | a wall 3m x 2.6m with a doorway |
+| archway | A doorway with a rounded top | a wall 3m x 2.8m with an archway |
+| window | A window with glass | a wall 3m x 2.6m with two windows |
+| opening | A plain hole | a wall 3m x 2.6m with an opening 1m x 1m |
+| cutout | The same as an opening | a flat 2m x 2.4m with a cutout 60cm x 60cm |
+| curtain | A doorway with a drape in it | a wall 3m x 2.6m with a doorway and a curtain |
+| hollow | Walls with a space inside | a hollow box 2m x 2m x 2m |
+| open front | Leave out the front | a box 2m x 1m x 2.2m with an open front |
+| open back | Leave out the back | a box 2m x 1m x 2.2m with an open back |
+| open top | Leave out the top | a box 1m x 1m x 1m with an open top |
+
+
+### Roofs & tops
+
+Put a roof on a box, a wall or a round tower.
+
+| Keyword | What it does | Example |
+| --- | --- | --- |
+| triangular roof | Two slopes and a triangle at the front | a box 2m x 2m with a triangular roof |
+| gable roof | The same as a triangular roof | a box 2m x 2m with a gable roof |
+| house style roof | The same as a triangular roof | a box 2m x 2m with a house style roof |
+| pitched roof | The same as a triangular roof | a box 2m x 2m with a pitched roof |
+| hip roof | Four slopes | a box 3m x 2m with a hip roof |
+| pyramid roof | Four slopes to a point | a box 2m x 2m with a pyramid roof |
+| cone roof | Round and pointed | a cylinder 1.5m diameter and 3m tall with a cone roof |
+| flat roof | A flat slab | a box 2m x 2m with a flat roof |
+| sloped roof | One slope, high at the back | a box 2m x 2m with a sloped roof |
+| steep / low | A steeper or flatter roof | a box 2m x 2m with a steep roof |
+| overhang | How far the roof sticks out | a box 2m x 2m with a gable roof overhang 20cm |
+| bevel | A sloping edge round the top | a box 1m x 1m x 1m with a 10cm bevel |
+
+
+### Placement & faces
+
+Left and right are as the audience sees it. The front faces the audience.
+
+| Keyword | What it does | Example |
+| --- | --- | --- |
+| front | The audience's side | a box 2m x 2m with a door in the front |
+| back | The upstage side | a box 2m x 2m with a door in the back |
+| left | The audience's left | a box 2m x 2m with a window on the left |
+| right | The audience's right | a box 2m x 2m with a window on the right |
+| both sides | Left and right | a box 2m x 2m with a window on both sides |
+| center | In the middle (or centre, middle) | a wall 4m x 3m with a door in the center |
+| top | The top | a box 1m x 1m x 1m with an opening in the top |
+| bottom | The underside | a box 1m x 1m x 1m with an opening in the bottom |
+| on top | Put one part on another | a platform 2m x 2m x 0.5m with a column on top |
+| corners | One at each corner | a platform 3m x 3m x 0.4m with columns at the corners |
+| on floor | Stands on the stage (everything does) | a box 1m x 1m x 1m on the floor |
+| grounded | The same as on floor | a grounded box 1m x 1m x 1m |
+
+
+### Materials & colours
+
+Put these before what they describe: a red door, brick walls, a grey roof.
+
+| Keyword | What it does | Example |
+| --- | --- | --- |
+| wood | Wood or ply | a wooden box 1m x 1m x 1m |
+| timber | Natural timber | a timber wall 3m x 2.4m |
+| brick | Brick red | a brick wall 3m x 2.4m |
+| stone | Stone grey | a stone column 3m tall |
+| plaster | Pale plaster | a plaster wall 3m x 2.4m |
+| painted | Painted wood | a painted flat 1.2m x 2.4m |
+| metal | Metal | a metal platform 2m x 1m x 1m |
+| steel | Dark steel | a steel frame 2m x 2.4m |
+| fabric | Upholstery or cloth | a fabric box 1m x 1m x 50cm |
+| curtain | Curtain velvet | a curtain 3m x 3m |
+| glass | Glass | a glass wall 2m x 2.4m |
+| colours | red, orange, yellow, green, blue, purple, pink, brown, black, white, grey, cream, beige, gold, silver, teal, navy, maroon | a red box 1m x 1m x 1m with a blue door |
+| dark / light | A darker or lighter colour | a dark green wall 3m x 2.4m |
+
+
+### Ready-to-run descriptions
+
+- create a box 1m x 2m with a door in the front and a house style triangular roof
+- a brick wall 4m wide and 3m tall with a door in the centre and two windows
+- a platform 3m x 2m x 0.6m with stairs on the left and a ramp on the right
+- a stone arch 2m wide and 3m tall
+- a room 5m x 4m x 3m with a door on the left and a window in the back
+- a red wooden shed 2m x 1.5m with a steep grey roof and a green door
+- two stone columns 3m tall
+- a round tower 1.5m diameter and 3m tall with a cone roof
+- a booth 2m x 1m with an open front and a sloped blue roof
+- stairs 1.2m wide and 0.9m high
 
 
 ## Lights and rigging
@@ -471,6 +700,8 @@ The Override Controls in the sidebar switch whole kinds of input or output off a
 - Ctrl+Shift+A (Cmd+Shift+A) – Add Sound Cue.
 - F1 – the User & Operator Manual.
 - Preview, Audition, Reset, Pause All and Resume All – buttons in the sidebar (and Preview / Audition in the Cue Inspector).
+- Ctrl+Z – undo a change to the set. Ctrl+Y or Ctrl+Shift+Z – redo.
+- Enter in the Text to Object box – build it. Shift+Enter – a new line.
 - Arrow keys – nudge the selected piece. Page Up / Page Down – raise or lower it.
 - Q / E – turn the selected piece (hold Shift for 1 degree).
 - Delete – remove the selected piece. Ctrl+D – duplicate it.
@@ -496,7 +727,7 @@ These steps are for whoever looks after Stagecraft's source code. They work offl
 
 ### The parts of the program
 
-Stagecraft is a Rust workspace. The show-control engine (crates/showcontrol) is separate from the set, scenes and drawing: it holds the workspace, cue lists, carts, cues, group cues, venue connection profiles and the cue state machine, and answers with instructions that the app carries out with its own sound mixer, stage moves, lighting fades, DMX and network senders. docs/ARCHITECTURE.md describes it in detail.
+Stagecraft is a Rust workspace. The text-to-object generator (crates/objectgen) has no screen code: it turns words into a recipe and a recipe into building blocks, and is tested on its own. Its list of keywords (keywords.rs) makes the in-program guide, and cargo run -p stagecraft-objectgen --example keywords prints the tables in this manual. The show-control engine (crates/showcontrol) is separate from the set, scenes and drawing: it holds the workspace, cue lists, carts, cues, group cues, venue connection profiles and the cue state machine, and answers with instructions that the app carries out with its own sound mixer, stage moves, lighting fades, DMX and network senders. docs/ARCHITECTURE.md describes it in detail.
 
 
 ### Bumping the version
@@ -512,7 +743,7 @@ This changes the version everywhere at once (Cargo.toml for every crate, Cargo.l
 - Windows: powershell -ExecutionPolicy Bypass -File scripts\\check.ps1
 - macOS / Linux: scripts/check.sh
 
-This runs every test – the cue state machine and sequencing, local sound playback through the mixer, the OSC bridge, DMX in and out, the windows' shared show state – then a release build and this manual (cargo run -p stagecraft-manual --release makes docs/Stagecraft-3D-Manual.pdf and docs/MANUAL.md from docs/manual/manual.txt).
+This runs every test – the text-to-object generator (reading descriptions, sizes, door cut-outs, roofs, every keyword), the library, placing and undo, the cue state machine and sequencing, local sound playback through the mixer, the OSC bridge, DMX in and out, the windows' shared show state – then a release build and this manual (cargo run -p stagecraft-manual --release makes docs/Stagecraft-3D-Manual.pdf and docs/MANUAL.md from docs/manual/manual.txt).
 
 
 ### Publishing to GitHub
@@ -521,13 +752,15 @@ This runs every test – the cue state machine and sequencing, local sound playb
 - Commit and push: git add -A, then git commit -m "Stagecraft 3D v<version>", then git push origin main. GitHub publishes the release from the releases folder and adds the Mac version.
 - Or tag it: git tag -a v<version> -m "Stagecraft 3D v<version>", then git push origin v<version>. The Release from tag workflow tests, builds Windows, Linux and Mac versions, adds the manual and publishes the release.
 - Check on it: gh run list, gh run watch, gh release view v<version>.
+- Earlier releases are never overwritten: a version that already has a release is left alone, and the build scripts refuse to write over an existing releases/v<version> folder.
+- If the Mac build couldn't get a machine: gh workflow run macos.yml -f tag=v<version>.
 
 RELEASING.md has the full step-by-step guide.
 
 
 ### Every earlier version
 
-No version is ever deleted. Each has a git tag (v0.4.0 … v0.10.0), its Windows and Linux files in releases/v<version>, and its GitHub release with every download. To see them, or rebuild one in a separate folder without touching your copy:
+No version is ever deleted. Each has a git tag (v0.4.0 … v0.11.0), its Windows and Linux files in releases/v<version>, and its GitHub release with every download. To see them, or rebuild one in a separate folder without touching your copy:
 
 - powershell -ExecutionPolicy Bypass -File scripts\\previous-builds.ps1 list (or inspect v0.9.0, or rebuild v0.9.0)
 - scripts/previous-builds.sh list | inspect <tag> | rebuild <tag> on macOS / Linux
@@ -544,6 +777,7 @@ packaging\\stage-release.ps1 refuses to write into a releases/v<version> folder 
 
 ## Words used in this manual
 
+- Recipe – the list of sizes, openings and colours a generated object is built from.
 - Cue – one thing that happens in the show, such as a sound or a lighting change.
 - Cue list – cues that run in order, one GO at a time.
 - Cue cart – a grid of pads you fire whenever you like.

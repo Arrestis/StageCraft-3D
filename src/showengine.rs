@@ -94,6 +94,7 @@ impl App {
         self.show_rt.voices.clear();
         self.show_rt.pending.clear();
         self.reset_stage();
+        self.history.clear();
         self.show_rt.sel = None;
         self.show_rt.container = Container::List(0);
         self.show_rt.active_list = 0;

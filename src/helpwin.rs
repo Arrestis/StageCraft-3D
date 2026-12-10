@@ -35,6 +35,8 @@ impl App {
         }
         let chs = chapters();
         let mut open = true;
+        // 1 = open the Text to Object window, 2 = with Build Keywords.
+        let mut open_text = 0;
         let version = env!("CARGO_PKG_VERSION");
         egui::Window::new("📖 Stagecraft 3D – User & Operator Manual").open(&mut open).default_width(900.0).default_height(620.0).resizable(true).show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -77,8 +79,51 @@ impl App {
                         }
                         para.clear();
                     };
+                    let guide = c.title.to_lowercase().contains("text to object") || c.title.to_lowercase().contains("build keywords");
+                    if guide {
+                        ui.horizontal(|ui| {
+                            if ui.button(RichText::new("✨ Open Text to Object").strong()).clicked() {
+                                open_text = 1;
+                            }
+                            if ui.button("📖 Build Keywords to click").clicked() {
+                                open_text = 2;
+                            }
+                        });
+                        ui.add_space(4.0);
+                    }
+                    let mut table: Vec<Vec<String>> = Vec::new();
+                    let show_table = |ui: &mut egui::Ui, table: &mut Vec<Vec<String>>| {
+                        if table.is_empty() {
+                            return;
+                        }
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            for (k, row) in table.iter().enumerate() {
+                                ui.horizontal_top(|ui| {
+                                    let first = row.first().cloned().unwrap_or_default();
+                                    let hit = !q.is_empty() && row.iter().any(|x| x.to_lowercase().contains(&q));
+                                    let mark = |t: RichText| if hit { t.background_color(Color32::from_rgba_unmultiplied(230, 170, 70, 60)) } else { t };
+                                    ui.scope(|ui| {
+                                        ui.set_width(170.0);
+                                        let t = RichText::new(first).size(13.5).strong();
+                                        ui.add(egui::Label::new(mark(if k == 0 { t.color(ACCENT) } else { t })).wrap());
+                                    });
+                                    let rest = row.iter().skip(1).cloned().collect::<Vec<_>>().join("  ·  ");
+                                    let t = RichText::new(rest).size(13.5);
+                                    ui.add(egui::Label::new(mark(if k == 0 { t.color(ACCENT) } else { t })).wrap());
+                                });
+                            }
+                        });
+                        ui.add_space(4.0);
+                        table.clear();
+                    };
                     for raw in &c.lines {
                         let line = raw.trim().replace("@version", version);
+                        if let Some(cells) = line.strip_prefix('|') {
+                            flush(ui, &mut para);
+                            table.push(cells.trim_end_matches('|').split('|').map(|x| x.trim().to_string()).collect());
+                            continue;
+                        }
+                        show_table(ui, &mut table);
                         if line.is_empty() {
                             flush(ui, &mut para);
                         } else if let Some(h) = line.strip_prefix("## ") {
@@ -110,6 +155,7 @@ impl App {
                         }
                     }
                     flush(ui, &mut para);
+                    show_table(ui, &mut table);
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         let i = self.show_rt.help_chapter;
@@ -123,6 +169,11 @@ impl App {
                 });
             });
         });
+        if open_text > 0 {
+            self.text.open = true;
+            self.text.keywords = open_text == 2 || self.text.keywords;
+            open = false;
+        }
         if !open {
             self.show_rt.help_open = false;
         }
@@ -138,6 +189,24 @@ mod tests {
         let all = super::MANUAL.to_lowercase();
         for must in ["add sound cue", "detach show player", "live stage", "show control & connections", "53535", "skip when disarmed", "start_random", "bump-version"] {
             assert!(all.contains(must), "manual is missing: {must}");
+        }
+        for must in ["text to object", "create a box 1m x 2m with a door in the front and a house style triangular roof", "object library", "recipe", "ctrl+z", "push and pull"] {
+            assert!(all.contains(must), "manual is missing: {must}");
+        }
+    }
+
+    #[test]
+    fn the_manual_lists_every_build_keyword() {
+        use stagecraft_objectgen::keywords;
+        for c in keywords::CATEGORIES {
+            assert!(super::MANUAL.contains(&format!("## {}", c.title)), "manual is missing the {} table", c.title);
+            for k in c.words {
+                let row = format!("| {} | {} | {} |", k.word, k.what, k.example);
+                assert!(super::MANUAL.contains(&row), "manual is missing or out of date: {row}\n(cargo run -p stagecraft-objectgen --example keywords)");
+            }
+        }
+        for e in keywords::EXAMPLES {
+            assert!(super::MANUAL.contains(e), "manual is missing: {e}");
         }
     }
 }

@@ -120,7 +120,14 @@ impl App {
                     self.show_about = true;
                 }
             });
-            ui.add(egui::TextEdit::singleline(&mut self.project.name).desired_width(170.0).hint_text("Production name"));
+            let edit = !self.show_rt.show_mode;
+            if ui.add_enabled(edit && self.history.can_undo(), egui::Button::new("↩")).on_hover_text(format!("Undo {} (Ctrl+Z)", self.history.next_undo())).on_disabled_hover_text("Nothing to undo").clicked() {
+                self.undo(now);
+            }
+            if ui.add_enabled(edit && self.history.can_redo(), egui::Button::new("↪")).on_hover_text(format!("Redo {} (Ctrl+Y)", self.history.next_redo())).on_disabled_hover_text("Nothing to redo").clicked() {
+                self.redo(now);
+            }
+            ui.add(egui::TextEdit::singleline(&mut self.project.name).desired_width(150.0).hint_text("Production name"));
             ui.separator();
             ui.label("View:");
             let aspect = self.view_aspect().max(0.3);
@@ -146,6 +153,7 @@ impl App {
             ui.toggle_value(&mut self.show_grid, "▦ Grid");
             ui.toggle_value(&mut self.show_sightlines, "👁 Sightlines");
             ui.toggle_value(&mut self.show_warnings, "⚠ Warnings");
+            ui.toggle_value(&mut self.show_handles, "↔ Handles").on_hover_text("Arrows, push-pull squares and a turn handle round the selected piece");
             ui.separator();
             ui.toggle_value(&mut self.snap, "🧲 Snap");
             let snap_txt = if self.feet { format!("{:.0} in", self.snap_step / 0.0254) } else { format!("{:.2} m", self.snap_step) };
@@ -222,7 +230,7 @@ impl App {
             }
             ui.separator();
             ui.label(
-                RichText::new("Drag: orbit · Right-drag: pan · Scroll: zoom · Drag a piece to move (Shift = height) · Arrows nudge · Q/E rotate · Del delete · Ctrl+D duplicate · O open/shut doors · F focus")
+                RichText::new("Drag: orbit · Right-drag: pan · Scroll: zoom · Drag a piece to move (Shift = height) · Arrows nudge · Q/E rotate · Del delete · Ctrl+D duplicate · Ctrl+Z undo · O open/shut doors · F focus")
                     .size(11.5)
                     .color(Color32::from_gray(150)),
             );
@@ -400,6 +408,8 @@ impl App {
     }
 
     fn library_tab(&mut self, ui: &mut Ui, now: f64) {
+        self.text_object_bar(ui, now);
+        ui.add_space(4.0);
         if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(RichText::new("🛠 Build Custom Piece…").size(15.0).strong())).clicked() {
             self.open_builder(None);
         }
@@ -417,9 +427,21 @@ impl App {
                     self.lib_cat = i + 1;
                 }
             }
+            let made = library::CATEGORIES.len() + 1;
+            if ui.selectable_label(self.lib_cat == made, "Generated").on_hover_text("Objects made with Text to Object").clicked() {
+                self.lib_cat = made;
+            }
         });
         ui.separator();
         let filter = self.lib_filter.to_lowercase();
+        let only_made = self.lib_cat > library::CATEGORIES.len();
+        if self.lib_cat == 0 || only_made {
+            self.generated_library(ui, now);
+            if only_made {
+                return;
+            }
+            ui.separator();
+        }
         let cat = if self.lib_cat == 0 { None } else { Some(library::CATEGORIES[self.lib_cat - 1]) };
         let mut add: Option<LibItem> = None;
         let mut last_cat = String::new();
@@ -453,11 +475,11 @@ impl App {
         }
         ui.separator();
         heading(ui, "My custom pieces");
-        if self.project.custom_library.is_empty() {
+        if !self.project.custom_library.iter().any(|x| x.recipe.is_none()) {
             ui.label(RichText::new("Pieces you save from the builder appear here and are stored in the project file.").color(Color32::from_gray(150)));
         }
         let mut action: Option<(usize, u8)> = None;
-        for (i, item) in self.project.custom_library.iter_mut().enumerate() {
+        for (i, item) in self.project.custom_library.iter_mut().enumerate().filter(|(_, x)| x.recipe.is_none()) {
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut item.name).desired_width(120.0));
                 if ui.small_button("+ Add").clicked() {

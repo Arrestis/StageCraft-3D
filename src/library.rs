@@ -593,7 +593,7 @@ pub fn generate(t: &Template) -> Vec<Part> {
 
 fn item(name: &str, cat: &str, mat: Material, color: [u8; 3], t: Template) -> LibItem {
     let parts = generate(&t);
-    LibItem { name: name.into(), category: cat.into(), material: mat, color, parts, template: Some(t) }
+    LibItem { name: name.into(), category: cat.into(), material: mat, color, parts, template: Some(t), recipe: None }
 }
 
 pub const CATEGORIES: [&str; 5] = ["Furniture", "Walls & Doors", "Levels & Stairs", "Exterior", "Rehearsal"];
@@ -1080,6 +1080,7 @@ pub fn make_piece(item: &LibItem, id: u32, pos: [f32; 3]) -> Piece {
         flown_on: None,
         template: item.template.clone(),
         hinged_to: None,
+        recipe: item.recipe.clone(),
     }
 }
 

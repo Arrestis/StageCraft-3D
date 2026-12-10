@@ -114,6 +114,8 @@ enum Drag {
     Batten { idx: usize },
     LightAim { idx: usize },
     Rig { idx: usize, offset: V3, plane_y: f32, vertical: bool },
+    /// One of the handles round the selected piece.
+    Handle(Box<crate::gizmo::Grab>),
     Revolve,
     Pit,
     Lift,
@@ -191,6 +193,18 @@ pub struct App {
     pub project_dir: Option<std::path::PathBuf>,
     /// The app icon for extra windows (Live Stage).
     pub icon_data: Option<std::sync::Arc<egui::IconData>>,
+    /// Undo and redo for set design.
+    pub history: crate::undo::History,
+    /// Show the drag handles round the selected piece.
+    pub show_handles: bool,
+    /// The Text to Object prompt and window.
+    pub text: crate::textpanel::TextPanel,
+    /// Generated objects kept on this computer for every project.
+    pub shelf: Vec<LibItem>,
+    /// Small pictures of library objects.
+    pub thumbs: std::collections::HashMap<u64, egui::TextureHandle>,
+    /// Where the stage floor was last clicked (x, z).
+    pub stage_point: Option<[f32; 2]>,
 }
 
 fn load_icon_data() -> Option<std::sync::Arc<egui::IconData>> {
@@ -278,6 +292,12 @@ impl App {
             show_rt: Default::default(),
             icon_data: load_icon_data(),
             project_dir: None,
+            history: Default::default(),
+            show_handles: true,
+            text: Default::default(),
+            shelf: if test_mode { Vec::new() } else { crate::textobj::load_shelf() },
+            thumbs: Default::default(),
+            stage_point: None,
         };
         app.snap_display();
         app.apply_cam_preset(CamPreset::Overview, false, 1.6);
@@ -385,7 +405,10 @@ impl App {
                         app.detach_player();
                         cc.egui_ctx.set_embed_viewports(true);
                     }
-                    "help" => app.show_rt.help_open = true,
+                    "help" => {
+                        app.show_rt.help_open = true;
+                        app.show_rt.help_chapter = val.parse().unwrap_or(0);
+                    }
                     "addsound" => {
                         app.add_sound_files(vec![std::path::PathBuf::from(val)], 0.0);
                     }
@@ -403,6 +426,17 @@ impl App {
                         }
                     }
                     "showmode" => app.show_rt.show_mode = true,
+                    // 0.11 Text to Object: t2o=words_with_underscores (the prompt), t2owin (its
+                    // window), t2okeys (Build Keywords), t2obuild (build it), undo, clear
+                    "t2o" => app.text.say(&val.replace('_', " "), app.feet),
+                    "t2owin" => app.text.open = true,
+                    "t2okeys" => {
+                        app.text.open = true;
+                        app.text.keywords = true;
+                    }
+                    "t2obuild" => app.build_from_text(0.0),
+                    "undo" => app.undo(0.0),
+                    "clear" => app.state_mut().pieces.clear(),
                     // 0.10: states (Show States panel), nomast (masthead hidden), link (link /
                     // separate the selected cue), keep=0|1 (selected cue's sound policy)
                     "states" => app.prefs.show_states = true,
@@ -469,6 +503,14 @@ impl App {
     pub fn state_mut(&mut self) -> &mut StageState {
         let i = self.project.current.min(self.project.scenes.len() - 1);
         &mut self.project.scenes[i].state
+    }
+
+    /// The drag handles on screen now.
+    #[cfg(test)]
+    pub fn test_spots(&self) -> Vec<crate::gizmo::Spot> {
+        let rect = self.last_view_rect;
+        let port = crate::gizmo::Port { rect, scale: 1.0, w: rect.width().floor(), h: rect.height().floor() };
+        self.last_cm.as_ref().map(|cm| self.handle_spots(cm, &port)).unwrap_or_default()
     }
 
     pub fn view_rect(&self) -> Rect {
@@ -638,6 +680,7 @@ impl App {
     // ---------------------------------------------------------------- pieces
 
     pub fn add_piece_from(&mut self, item: &LibItem) {
+        self.history.commit(&self.project, "the last change");
         let id = self.project.next_id;
         self.project.next_id += 1;
         let v = &self.project.venue;
@@ -806,6 +849,8 @@ impl App {
         self.startup_window(&ctx, now);
         self.about_window(&ctx);
         self.wizard_window(&ctx, now);
+        self.text_object_window(&ctx, now);
+        self.watch_changes(&ctx, now);
 
         // Toast.
         if let Some((msg, until)) = self.toast.clone() {
@@ -1050,6 +1095,9 @@ impl App {
             }
             return;
         }
+        if self.undo_keys(ctx, now) {
+            return;
+        }
         let kind = self.sel & OBJ_MASK;
         let idx = (self.sel & !OBJ_MASK) as usize;
         if kind == OBJ_PIECE && idx < self.state().pieces.len() {
@@ -1225,6 +1273,7 @@ impl App {
             let (x, y) = to_buf(p);
             cm.ray(x, y, bw as f32, bh as f32)
         };
+        let port = crate::gizmo::Port { rect, scale, w: bw as f32, h: bh as f32 };
         let hit_plane = |o: V3, d: V3, y: f32| -> Option<V3> {
             if d.y.abs() < 1e-5 {
                 return None;
@@ -1258,8 +1307,13 @@ impl App {
             let picked = if self.fb.w == bw && self.fb.h == bh { self.fb.pick(bx as usize, by as usize) } else { 0 };
             let kind = if self.show_rt.show_mode { 0 } else { picked & OBJ_MASK };
             let idx = (picked & !OBJ_MASK) as usize;
+            // The press may have started on a handle of the selected piece.
+            let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
+            let grab = if primary { self.last_cm.as_ref().and_then(|cm| self.grab_handle(cm, &port, origin)) } else { None };
             self.drag = Some(if !primary {
                 Drag::Pan
+            } else if let Some(g) = grab {
+                Drag::Handle(Box::new(g))
             } else if kind == OBJ_PIECE
                 && idx < self.state().pieces.len()
                 && !self.state().pieces[idx].locked
@@ -1404,6 +1458,13 @@ impl App {
                     }
                     self.drag = Some(Drag::Rig { idx, offset, plane_y, vertical });
                 }
+                Some(Drag::Handle(g)) => {
+                    if let Some(cm) = self.last_cm.take() {
+                        self.drag_handle(&g, &cm, &port, pos);
+                        self.last_cm = Some(cm);
+                    }
+                    self.drag = Some(Drag::Handle(g));
+                }
                 Some(Drag::Revolve) => {
                     let s = self.state_mut();
                     s.revolve_angle += delta.x * 0.4;
@@ -1457,10 +1518,20 @@ impl App {
                         }
                     }
                     self.aim_mode = false;
+                } else if self.last_cm.as_ref().map(|cm| self.grab_handle(cm, &port, pos).is_some()).unwrap_or(false) {
+                    // A click on a handle keeps the piece selected.
                 } else if self.fb.w == bw && self.fb.h == bh {
                     self.sel = self.fb.pick(bx as usize, by as usize);
                     if self.sel == OBJ_DRAFT {
                         self.sel = 0;
+                    }
+                    if self.sel & OBJ_MASK != OBJ_PIECE {
+                        // Remember the spot on the floor (Text to Object can build there).
+                        if let Some(h) = self.last_cm.as_ref().map(|cm| ray_at(cm, pos)).and_then(|(o, d)| hit_plane(o, d, 0.0)) {
+                            if h.x.abs() < 30.0 && h.z.abs() < 30.0 {
+                                self.stage_point = Some([self.snapv(h.x), self.snapv(h.z)]);
+                            }
+                        }
                     }
                 }
             }
@@ -1542,6 +1613,23 @@ impl App {
                     painter.galley(r.min + Vec2::new(4.0, 2.0), g, l.color);
                 }
             }
+        }
+        // ---- handles ----
+        let mouse = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p) && resp.contains_pointer());
+        if self.text.open {
+            // Where the next object goes, if the stage was clicked.
+            if let Some((x, y, _)) = self.stage_point.and_then(|s| cm.project(v3(s[0], 0.0, s[1]), bw as f32, bh as f32)) {
+                let p = Pos2::new(rect.min.x + x / scale, rect.min.y + y / scale);
+                painter.circle_stroke(p, 7.0, egui::Stroke::new(2.0, Color32::from_rgb(255, 190, 70)));
+                painter.circle_filled(p, 2.0, Color32::from_rgb(255, 190, 70));
+            }
+        }
+        let grab = match &self.drag {
+            Some(Drag::Handle(g)) => Some(g.as_ref()),
+            _ => None,
+        };
+        if grab.is_some() || self.drag.is_none() {
+            self.paint_handles(&painter, &cm, &port, mouse, grab);
         }
         self.last_cm = Some(cm);
 

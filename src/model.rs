@@ -23,7 +23,7 @@ pub enum CurtainStyle {
     Guillotine,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Venue {
     pub key: String,
     pub name: String,
@@ -387,7 +387,7 @@ impl BattenKind {
     ];
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Batten {
     pub name: String,
     pub kind: BattenKind,
@@ -510,7 +510,7 @@ impl LightKind {
     ];
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum LightMount {
     /// Hung on a batten at offset x.
     Batten { index: usize, x: f32 },
@@ -538,7 +538,7 @@ impl Default for Dmx {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Light {
     pub name: String,
     pub kind: LightKind,
@@ -681,7 +681,7 @@ impl RigKind {
 }
 
 /// A piece of rigging placed by the user: a bar, boom, stand, truss, winch or masking.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RigItem {
     pub id: u32,
     pub name: String,
@@ -729,6 +729,14 @@ pub enum Shape {
     Stairs(u8),
     /// The panel above a semicircular arch opening.
     ArchTop,
+    /// Triangular prism (the end of a house-style roof): the triangles face front and back.
+    Gable,
+    /// Two roof slopes over a gable; the number is the inside size as a share of the outside.
+    GableShell(f32),
+    /// Four-sided roof; the number is the ridge length as a share of the depth (0 = a point).
+    Hip(f32),
+    /// Box with a smaller top: the top's width and depth as a share of the bottom's.
+    Bevel(f32, f32),
 }
 
 impl Shape {
@@ -741,6 +749,10 @@ impl Shape {
             Shape::Ramp => "Ramp / wedge",
             Shape::Stairs(_) => "Stairs",
             Shape::ArchTop => "Arch top",
+            Shape::Gable => "Gable / triangle",
+            Shape::GableShell(_) => "Gable roof slopes",
+            Shape::Hip(_) => "Hip roof",
+            Shape::Bevel(..) => "Bevelled block",
         }
     }
 }
@@ -804,7 +816,7 @@ impl Material {
 }
 
 /// One building block of a set piece, in the piece's own space (metres).
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Part {
     pub shape: Shape,
     /// Centre of the base (x, z) and bottom (y).
@@ -853,7 +865,7 @@ pub enum ParamKind {
 }
 
 /// One adjustable setting of a library piece (door width, number of shelves...).
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Param {
     pub key: String,
     pub label: String,
@@ -867,7 +879,7 @@ pub struct Param {
 }
 
 /// A library piece rebuilt from its settings whenever one changes.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Template {
     pub key: String,
     pub params: Vec<Param>,
@@ -890,7 +902,7 @@ impl Template {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LibItem {
     pub name: String,
     pub category: String,
@@ -899,6 +911,9 @@ pub struct LibItem {
     pub parts: Vec<Part>,
     #[serde(default)]
     pub template: Option<Template>,
+    /// Made by Text to Object: the recipe it is rebuilt from (with the words that made it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<stagecraft_objectgen::Recipe>,
 }
 
 impl LibItem {
@@ -932,7 +947,7 @@ pub fn parts_bounds(parts: &[Part]) -> ([f32; 3], [f32; 3]) {
     (lo, hi)
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Piece {
     pub id: u32,
     pub name: String,
@@ -959,6 +974,9 @@ pub struct Piece {
     /// Hinged to the edge of another flat: its position and turn then follow that flat.
     #[serde(default)]
     pub hinged_to: Option<HingeJoin>,
+    /// Made by Text to Object: the recipe it is rebuilt from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<stagecraft_objectgen::Recipe>,
 }
 
 /// A flat joined to the edge of another flat by hinges (book flats, folding screens, a door
@@ -974,7 +992,7 @@ pub struct HingeJoin {
     pub angle: f32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StageState {
     pub pieces: Vec<Piece>,
     pub battens: Vec<Batten>,
@@ -989,7 +1007,7 @@ pub struct StageState {
     pub notes: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SceneState {
     pub name: String,
     pub state: StageState,

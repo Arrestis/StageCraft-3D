@@ -1,0 +1,18 @@
+[package]
+name = "stagecraft-objectgen"
+description = "Offline text-to-object for Stagecraft 3D: plain-English descriptions become editable recipes built from Stagecraft's own modelling tools"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "stagecraft_objectgen"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"

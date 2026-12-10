@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.11.0 – 2026-12-10
+
+Text to Object: describe it in plain English and Stagecraft builds it. Plus undo / redo and handles.
+
+- **Text to Object (offline)**: type what you want in the Pieces tab – *"create a box 1m x 2m
+  with a door in the front and a house style triangular roof"* – and press Enter. Stagecraft
+  builds it from its own modelling tools, keeps it in the **Object Library** (Generated /
+  Custom Scenic, with a picture) and puts one on the stage in the current scene, in a clear
+  spot or where you last clicked. Nothing is sent anywhere.
+- Understands boxes, walls, flats, platforms, stairs, ramps, arches, columns, tables, crates,
+  frames, houses, rooms (box sets) and towers; sizes in m, cm, mm, feet and inches; doors,
+  double doors, doorways, archways, windows, holes, curtains and open sides on any face;
+  triangular, hip, pyramid, cone, flat and sloped roofs; bevels; materials and colours; and
+  objects of several parts. Words it doesn't know are listed, never guessed at.
+- **Recipe**: a live picture, the build steps in plain words, and every size, opening, roof and
+  finish to change before building or after – in the window, or in the inspector for one
+  already on stage. Objects can be renamed, changed, duplicated and reused in any scene, venue
+  or (on this computer) project.
+- **Build Keywords**: every word it understands, in the app, with one-click words and examples;
+  the same tables are in the manual.
+- **Undo and redo** (Ctrl+Z / Ctrl+Y, and buttons): pieces, scenes, rigging, lights, the venue
+  and the library. Cues are never touched, and it is off in Show Mode.
+- **Handles** round the selected piece: arrows to move it, squares to push and pull its sides
+  and top (doors keep their size), a ring to turn it. **Snap to surface** stands a piece on the
+  floor or on whatever is under it.
+- The piece builder gained gable, hip and bevelled blocks.
+- Manual: new Text to Object and Build Keywords chapters; tables in the app and PDF; icons no
+  longer print as question marks in the PDF.
+- The generator is its own tested crate (`crates/objectgen`, no screen code). New tests cover
+  reading descriptions, sizes, door cut-outs, roof geometry, every keyword, the library, scene
+  placement, undo, and the app driven by a pretend mouse and keyboard.
+- Projects from earlier versions open as before.
+
 ## v0.10.0 – 2026-12-09
 
 Linked sound + lighting cues, Spacebar stop-and-advance, Lighting Back, Show States, macOS 10.15.

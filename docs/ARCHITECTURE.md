@@ -248,3 +248,40 @@ shows the matching badge.
 ### View options
 
 `Prefs.show_masthead` / `Prefs.show_states` (saved in settings.json) switch the masthead and the Show States panel; a slim view bar above the masthead always holds the View menu.
+
+## v0.11.0 additions
+
+### Text to Object
+
+```
+words ──parse──► Recipe ──build──► Blocks ──textobj::item──► LibItem ──place──► Piece
+        crates/objectgen (no UI, no I/O)        src/textobj.rs (no UI)
+```
+
+`crates/objectgen` (`stagecraft-objectgen`) is pure Rust with no UI, network or file access:
+
+| File | What it does |
+| --- | --- |
+| `lex.rs` | words, numbers, units (m, cm, mm, ft, in, 6'6", 1x2m, two metres) |
+| `vocab.rs`, `items.rs` | known words and phrases; sizes with their labels |
+| `draft.rs`, `parse.rs` | nouns start parts, describing words attach to the noun they sit by |
+| `shape.rs` | which size is which, usual sizes, doors, windows and roofs |
+| `recipe.rs` | `Recipe` / `Unit` / `Opening` / `Roof`: the saved, editable result; `fit`, `tool_steps` |
+| `build.rs` | a recipe as `Block`s, one per native modelling tool (no imported meshes) |
+| `keywords.rs` | the Build Keywords list: drives the in-app guide, the manual and the tests |
+
+The app maps `Block` to `Part` (`Shape` gained `Gable`, `GableShell`, `Hip`, `Bevel`) and stores the
+recipe on `LibItem.recipe` / `Piece.recipe` (absent in older files, and only saved when present).
+`textobj::apply_recipe` rebuilds a placed piece; `textobj::push_pull` changes the recipe rather than
+stretching, so doors keep their size. `textpanel.rs` / `recipepanel.rs` are the screens. Objects are
+also kept in `<settings>/generated-objects.json` for other projects.
+
+### Undo (`undo.rs`)
+
+Snapshots of scenes, venue, rig and library, compared every frame and remembered when a change
+settles (mouse up, 0.4 s). Cue lists and the running show are never included; rigging moved by a
+cue is rebased, not recorded. Off in Show Mode, cleared when a project opens.
+
+### Handles (`gizmo.rs`)
+
+Screen-space handles for the selected piece, projected with the same camera as the picture.

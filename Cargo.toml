@@ -1,15 +1,16 @@
 # Stagecraft 3D is a Cargo workspace:
 #   .                    the desktop app (set design, rigging, lighting, the operator screens)
+#   crates/objectgen     the offline text-to-object generator (no UI code; tested on its own)
 #   crates/showcontrol   the show-control / cue-playback engine (no UI code; tested on its own)
 #   tools/manual         makes the PDF manual (cargo run -p stagecraft-manual)
 # Every crate shares the version below; change it with scripts/bump-version.(ps1|sh).
 [workspace]
-members = [".", "crates/showcontrol", "tools/manual"]
+members = [".", "crates/showcontrol", "crates/objectgen", "tools/manual"]
 exclude = ["vendor", "packaging/linux-packager"]
 resolver = "2"
 
 [workspace.package]
-version = "0.10.0"
+version = "0.11.0"
 authors = ["Doug Rumble"]
 edition = "2021"
 license = "GPL-3.0-only"
@@ -42,6 +43,7 @@ rayon = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 rfd = "0.15"
 stagecraft-showcontrol = { path = "crates/showcontrol" }
+stagecraft-objectgen = { path = "crates/objectgen" }
 
 # Audio cue decoding (pure Rust: WAV, MP3, OGG Vorbis, FLAC).
 symphonia = { version = "0.5", default-features = false, features = ["wav", "pcm", "mp3", "ogg", "vorbis", "flac", "adpcm"] }

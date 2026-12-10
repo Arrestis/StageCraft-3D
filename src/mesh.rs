@@ -30,6 +30,10 @@ pub fn add_shape(g: &mut Geo, shape: Shape, xf: &dyn Fn(V3) -> V3, mat: u32, obj
             }
         }
         Shape::ArchTop => arch_top(g, xf, mat, obj),
+        Shape::Gable => gable(g, xf, mat, obj),
+        Shape::GableShell(k) => gable_shell(g, xf, k.clamp(0.0, 0.99), mat, obj),
+        Shape::Hip(r) => hip(g, xf, r.clamp(0.0, 1.0), mat, obj),
+        Shape::Bevel(x, z) => frustum(g, xf, x.clamp(0.0, 1.0), z.clamp(0.0, 1.0), mat, obj),
     }
 }
 
@@ -122,6 +126,58 @@ fn ramp(g: &mut Geo, xf: &dyn Fn(V3) -> V3, mat: u32, obj: u32) {
     g.quad(ab, bb, bt, at, mat, obj);
     g.tri(a, ab, at, mat, obj);
     g.tri(b, bb, bt, mat, obj);
+}
+
+/// Triangular prism: triangles at the front and back, ridge running front to back.
+fn gable(g: &mut Geo, xf: &dyn Fn(V3) -> V3, mat: u32, obj: u32) {
+    let c = |x: f32, y: f32, z: f32| xf(v3(x, y, z));
+    let (fl, fr, ft) = (c(-0.5, 0.0, 0.5), c(0.5, 0.0, 0.5), c(0.0, 1.0, 0.5));
+    let (bl, br, bt) = (c(-0.5, 0.0, -0.5), c(0.5, 0.0, -0.5), c(0.0, 1.0, -0.5));
+    g.tri(fl, fr, ft, mat, obj);
+    g.tri(br, bl, bt, mat, obj);
+    g.quad(fr, br, bt, ft, mat, obj);
+    g.quad(bl, fl, ft, bt, mat, obj);
+    g.quad(bl, br, fr, fl, mat, obj);
+}
+
+/// Two roof slopes meeting at a ridge; `k` = the hollow under them as a share of the whole.
+fn gable_shell(g: &mut Geo, xf: &dyn Fn(V3) -> V3, k: f32, mat: u32, obj: u32) {
+    let c = |x: f32, y: f32, z: f32| xf(v3(x, y, z));
+    for s in [-1.0f32, 1.0] {
+        // Eave (outside, inside) and ridge (outside, inside) of this slope, at depth z.
+        let p = |z: f32| [c(0.5 * s, 0.0, z), c(0.5 * k * s, 0.0, z), c(0.0, k, z), c(0.0, 1.0, z)];
+        let (f, b) = (p(0.5), p(-0.5));
+        g.quad(f[0], b[0], b[3], f[3], mat, obj);
+        g.quad(f[1], b[1], b[2], f[2], mat, obj);
+        g.quad(f[0], f[1], b[1], b[0], mat, obj);
+        g.quad(f[0], f[1], f[2], f[3], mat, obj);
+        g.quad(b[0], b[1], b[2], b[3], mat, obj);
+    }
+}
+
+/// Four-sided roof with its ridge running front to back (`r` = 0 is a pyramid).
+fn hip(g: &mut Geo, xf: &dyn Fn(V3) -> V3, r: f32, mat: u32, obj: u32) {
+    let c = |x: f32, y: f32, z: f32| xf(v3(x, y, z));
+    let (fl, fr) = (c(-0.5, 0.0, 0.5), c(0.5, 0.0, 0.5));
+    let (bl, br) = (c(-0.5, 0.0, -0.5), c(0.5, 0.0, -0.5));
+    let (tf, tb) = (c(0.0, 1.0, r * 0.5), c(0.0, 1.0, -r * 0.5));
+    g.tri(fl, fr, tf, mat, obj);
+    g.tri(br, bl, tb, mat, obj);
+    g.quad(fr, br, tb, tf, mat, obj);
+    g.quad(bl, fl, tf, tb, mat, obj);
+    g.quad(bl, br, fr, fl, mat, obj);
+}
+
+/// Box whose top is `tx` by `tz` of its bottom (a bevelled edge, a plinth).
+fn frustum(g: &mut Geo, xf: &dyn Fn(V3) -> V3, tx: f32, tz: f32, mat: u32, obj: u32) {
+    let ring = |y: f32, x: f32, z: f32| [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)].map(|(a, b): (f32, f32)| xf(v3(a * x, y, b * z)));
+    let (lo, hi) = (ring(0.0, 1.0, 1.0), ring(1.0, tx, tz));
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        g.quad(lo[i], lo[j], hi[j], hi[i], mat, obj);
+    }
+    g.quad(lo[0], lo[1], lo[2], lo[3], mat, obj);
+    g.quad(hi[0], hi[1], hi[2], hi[3], mat, obj);
 }
 
 fn arch_top(g: &mut Geo, xf: &dyn Fn(V3) -> V3, mat: u32, obj: u32) {
