@@ -38,6 +38,30 @@ fn sat_overlap(a: &[V3; 4], b: &[V3; 4]) -> bool {
     true
 }
 
+/// The footprint of a curved wall or cloth, in short straight pieces: what stands in the hollow
+/// of the curve isn't running into it. None for everything else.
+fn curve_slices(p: &Piece, v: &Venue, d: &Display, battens: &[Batten]) -> Option<Vec<[V3; 4]>> {
+    let u = p.recipe.as_ref()?.units.first()?;
+    if u.arc < 1.0 || !u.base.is_thin() {
+        return None;
+    }
+    let (at, turn) = piece_world(p, v, d, battens);
+    let k = [0, 1, 2].map(|i| p.size[i] / p.base_size[i].max(1e-3));
+    let mut out = Vec::new();
+    for q in &p.parts {
+        let Shape::Arc(inner, sweep) = q.shape else { continue };
+        let (w, z0, z1) = stagecraft_objectgen::arc_box(inner, sweep);
+        let n = (sweep / 12.0).ceil().max(1.0) as usize;
+        let spot = |i: usize, r: f32| {
+            let (s, c) = (sweep * (i as f32 / n as f32 - 0.5)).to_radians().sin_cos();
+            let l = v3(s * r / w * q.size[0] * 0.5, 0.0, ((-c * r - z0) / (z1 - z0).max(1e-4) - 0.5) * q.size[2]).rot_y(q.rot);
+            at + v3((l.x + q.offset[0]) * k[0], 0.0, (l.z + q.offset[2]) * k[2]).rot_y(turn)
+        };
+        out.extend((0..n).map(|i| [spot(i, 1.0), spot(i + 1, 1.0), spot(i + 1, inner), spot(i, inner)]));
+    }
+    Some(out).filter(|x| !x.is_empty())
+}
+
 pub fn check(pr: &Project, d: &Display) -> Vec<Warning> {
     let v = &pr.venue;
     let s = &pr.scenes[pr.current.min(pr.scenes.len() - 1)].state;
@@ -68,6 +92,8 @@ pub fn check(pr: &Project, d: &Display) -> Vec<Warning> {
     };
 
     let foot: Vec<_> = s.pieces.iter().map(|p| piece_footprint(p, v, d, &s.battens)).collect();
+
+    let solid: Vec<Vec<[V3; 4]>> = s.pieces.iter().zip(&foot).map(|(p, f)| curve_slices(p, v, d, &s.battens).unwrap_or_else(|| vec![f.0])).collect();
 
     for (i, p) in s.pieces.iter().enumerate() {
         if !p.visible {
@@ -210,7 +236,7 @@ pub fn check(pr: &Project, d: &Display) -> Vec<Warning> {
             if hinged(p, q) || hinged(q, p) {
                 continue;
             }
-            if sat_overlap(&pts, &qp) {
+            if sat_overlap(&pts, &qp) && solid[i].iter().any(|a| solid[j].iter().any(|b| sat_overlap(a, b))) {
                 let t = format!("Overlaps {}", q.name);
                 out.push(Warning { piece: i, text: t });
                 out.push(Warning { piece: j, text: format!("Overlaps {}", p.name) });

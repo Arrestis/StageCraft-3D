@@ -4,6 +4,7 @@
 //! Primitive shapes in unit space (x, z in -0.5..0.5, y in 0..1), placed by a transform.
 
 use crate::math::*;
+use crate::mesh_scenic as sc;
 use crate::model::Shape;
 use crate::raster::Geo;
 use std::f32::consts::PI;
@@ -34,6 +35,24 @@ pub fn add_shape(g: &mut Geo, shape: Shape, xf: &dyn Fn(V3) -> V3, mat: u32, obj
         Shape::GableShell(k) => gable_shell(g, xf, k.clamp(0.0, 0.99), mat, obj),
         Shape::Hip(r) => hip(g, xf, r.clamp(0.0, 1.0), mat, obj),
         Shape::Bevel(x, z) => frustum(g, xf, x.clamp(0.0, 1.0), z.clamp(0.0, 1.0), mat, obj),
+        Shape::Arc(k, d) => sc::arc(g, xf, k.clamp(0.0, 0.995), d, mat, obj),
+        Shape::ArcArch(k, d) => sc::arc_arch(g, xf, k.clamp(0.0, 0.995), d, mat, obj),
+        Shape::Helix(k, d, t) => sc::helix(g, xf, k.clamp(0.0, 0.995), d, t.clamp(0.0, 1.0), mat, obj),
+        Shape::Dome(d) => sc::dome(g, xf, d, mat, obj),
+        Shape::Vault(k) => sc::vault(g, xf, k.clamp(0.0, 0.99), mat, obj),
+        Shape::GothicTop => sc::gothic_top(g, xf, mat, obj),
+        Shape::RoundHole => sc::round_hole(g, xf, mat, obj),
+        Shape::Taper(k) => sc::taper(g, xf, k.clamp(0.02, 20.0), mat, obj),
+        Shape::Limb(k, r) => sc::limb(g, xf, k.clamp(0.02, 1.0), r.clamp(0.01, 1.0), mat, obj),
+        Shape::Roll => sc::roll(g, xf, mat, obj),
+        Shape::Slant(t) => sc::slant(g, xf, t.clamp(0.01, 1.0), mat, obj),
+        Shape::Drape(n) => sc::drape(g, xf, n.clamp(0.5, 90.0), mat, obj),
+        Shape::Swag(n) => sc::swag(g, xf, n.min(40), mat, obj),
+        Shape::Stars(n, s) => sc::stars(g, xf, n.min(800), s, mat, obj),
+        Shape::Leaves(n, s) => sc::leaves(g, xf, n.min(600), s, mat, obj),
+        Shape::LeafBox(n, s) => sc::leaf_box(g, xf, n.min(1500), s, mat, obj),
+        Shape::Blades(n, c) => sc::blades(g, xf, n.min(400), c.clamp(0.0, 1.0), mat, obj),
+        Shape::Rock(s) => sc::rock(g, xf, s, mat, obj),
     }
 }
 

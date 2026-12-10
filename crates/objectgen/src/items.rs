@@ -5,7 +5,8 @@
 //! known words.
 
 use crate::lex::{lex, plain_len, Tok};
-use crate::recipe::{Base, Face, RoofKind};
+use crate::lexicon::{find, longest, TERMS};
+use crate::recipe::{Face, RoofKind};
 use crate::vocab::{lookup, Dim, Flag, K, PHRASES};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -24,7 +25,7 @@ pub enum It {
 impl It {
     /// Something that starts a new thing (box, door, roof…).
     pub fn is_noun(&self) -> bool {
-        matches!(self, It::Kw(K::Base(..) | K::Open(_) | K::Roof | K::Walls | K::Drape, _))
+        matches!(self, It::Kw(K::Thing(_) | K::Open(_) | K::Roof | K::Walls | K::Shutters, _))
     }
     pub fn is_break(&self) -> bool {
         matches!(self, It::Kw(K::Break, _))
@@ -36,14 +37,15 @@ fn phrases(raw: Vec<Tok>) -> Vec<Tok> {
     let mut out: Vec<Tok> = Vec::new();
     let mut i = 0;
     while i < raw.len() {
-        let hit = PHRASES.iter().find(|(from, _)| {
+        // The longest one that fits here.
+        let hit = PHRASES.iter().filter(|(from, _)| {
             from.iter().enumerate().all(|(k, w)| match raw.get(i + k) {
                 Some(Tok::Word(x)) => x == w,
                 // "two sides": the lexer turned the number word into a number.
                 Some(Tok::Num(n)) => (*w == "two" && *n == 2.0) || (*w == "four" && *n == 4.0),
                 _ => false,
             })
-        });
+        }).max_by_key(|(from, _)| from.len());
         match hit {
             Some((from, to)) => {
                 out.extend(to.split(' ').map(|w| Tok::Word(w.to_string())));
@@ -101,12 +103,24 @@ impl Toks {
         }
         if matches!(self.word(i), "off" | "above" | "from" | "up") {
             for k in i + 1..i + 5 {
-                if matches!(self.word(k), "floor" | "ground") {
+                if matches!(self.word(k), "floor" | "ground" | "stage" | "deck") {
                     return Some((Dim::Sill, k + 1));
                 }
             }
         }
         None
+    }
+    /// The thing named from `i` on: its number in the lexicon, and where its name ends.
+    fn thing(&self, i: usize) -> Option<(usize, usize)> {
+        let words: Vec<&str> = (0..4)
+            .map(|k| match self.0.get(i + k) {
+                // "two-fold": the lexer read a number.
+                Some(Tok::Num(n)) if *n == 2.0 => "two",
+                _ => self.word(i + k),
+            })
+            .take_while(|w| !w.is_empty())
+            .collect();
+        longest(&words).map(|(t, n)| (t, i + n))
     }
 }
 
@@ -117,6 +131,14 @@ pub fn items(text: &str, unit: f32) -> Vec<It> {
     let mut i = 0;
     while i < t.0.len() {
         match &t.0[i] {
+            Tok::Num(n) if *n == 2.0 && t.word(i + 1).starts_with("fold") => {
+                if let Some((x, k)) = t.thing(i) {
+                    v.push(It::Kw(K::Thing(x), "fold".into()));
+                    i = k;
+                } else {
+                    i += 1;
+                }
+            }
             Tok::Len(..) | Tok::Num(_) => i = sizes(&t, i, unit, &mut v),
             Tok::Deg(d) => {
                 v.push(It::Deg(*d));
@@ -171,10 +193,25 @@ fn word(t: &Toks, i: usize, w: &str, unit: f32, v: &mut Vec<It>) -> usize {
     // A label before a size: "width 2m", "height of 3m".
     if let Some(d) = t.dim(i) {
         let mut k = i + 1;
-        while matches!(t.word(k), "of" | "is" | "to" | "about") {
+        while matches!(t.word(k), "of" | "is" | "to" | "about" | "at" | "angle" | "through" | "height" | "up") {
             k += 1;
         }
-        if let Some(m) = t.size(k, unit) {
+        if d == Dim::Arc {
+            // "a 90 degree arc", "an arc of 90 degrees", "curve 90".
+            match (t.0.get(k), v.last()) {
+                (Some(Tok::Deg(x) | Tok::Num(x)), _) => {
+                    v.push(It::Dim(Dim::Arc, *x));
+                    return k + 1;
+                }
+                (_, Some(It::Deg(x))) if t.thing(i).is_none() => {
+                    let x = *x;
+                    v.pop();
+                    v.push(It::Dim(Dim::Arc, x));
+                    return i + 1;
+                }
+                _ => {}
+            }
+        } else if let Some(m) = t.size(k, unit) {
             if t.label_after(k + 1).is_none() {
                 v.push(It::Dim(d, m));
                 return k + 1;
@@ -201,9 +238,54 @@ fn word(t: &Toks, i: usize, w: &str, unit: f32, v: &mut Vec<It>) -> usize {
         v.push(It::Kw(K::RoofAdj(RoofKind::Cone), w.into()));
         return i + 1;
     }
-    match lookup(w) {
+    // "curved through 120 degrees"
+    if w == "curved" {
+        let mut k = i + 1;
+        while matches!(t.word(k), "round" | "around" | "through" | "to" | "at" | "by" | "in") {
+            k += 1;
+        }
+        if let Some(Tok::Deg(x)) = t.0.get(k) {
+            v.push(It::Kw(K::Flag(Flag::Curved), w.into()));
+            v.push(It::Dim(Dim::Arc, *x));
+            return k + 1;
+        }
+    }
+    // "a wide leafy canopy"
+    if matches!(w, "wide" | "broad" | "big" | "large" | "full" | "spreading" | "leafy") {
+        if let Some(k) = (i + 1..i + 4).find(|k| matches!(t.word(*k), "canopy" | "crown" | "top") && (i + 1..*k).all(|j| matches!(t.word(j), "leafy" | "green" | "spreading" | "dense" | "lush" | "wide" | "full"))) {
+            if w != "leafy" {
+                v.push(It::Kw(K::Flag(Flag::WideTop), w.into()));
+            }
+            if (i..k).any(|j| matches!(t.word(j), "dense" | "lush" | "full")) {
+                v.push(It::Kw(K::Flag(Flag::Dense), w.into()));
+            }
+            return k + 1;
+        }
+    }
+    for (x, deg) in [("semicircle", 180.0), ("semicircular", 180.0), ("quartercircle", 90.0), ("fullcircle", 360.0)] {
+        if w == x {
+            v.push(It::Kw(K::Flag(Flag::Curved), w.into()));
+            v.push(It::Dim(Dim::Arc, deg));
+            return i + 1;
+        }
+    }
+    // "brick walls" are the walls of whatever is being built.
+    if let Some((x, k)) = t.thing(i).filter(|_| w != "walls") {
+        let term = &TERMS[x];
+        let before = if i > 0 { t.word(i - 1) } else { "" };
         // "to the stage" is a place, not a platform.
-        Some(K::Base(Base::Platform, "Stage")) if i > 0 && matches!(t.word(i - 1), "the" | "on" | "of" | "to" | "my") => v.push(It::Kw(K::Fill, w.into())),
+        let place = Some(x) == find("stage") && matches!(before, "the" | "on" | "of" | "to" | "my");
+        // "door trim and header": part of the doorway.
+        let part = Some(x) == find("header") && matches!(v.last(), Some(It::Kw(K::Open(_) | K::Break | K::Article | K::Flag(_), _))) && v.iter().any(|y| matches!(y, It::Kw(K::Open(_), _)));
+        // "four legs" of a table aren't curtains.
+        let legs = term.words[0] == "leg" && v.iter().any(|y| matches!(y, It::Kw(K::Thing(z), _) if matches!(TERMS[*z].cat, crate::lexicon::Cat::Furniture | crate::lexicon::Cat::Platforms)));
+        if legs && matches!(v.last(), Some(It::Num(_))) {
+            v.pop();
+        }
+        v.push(It::Kw(if place || part || legs { K::Fill } else { K::Thing(x) }, w.into()));
+        return k;
+    }
+    match lookup(w) {
         Some(K::Face(f)) => {
             // "front left", "left of the front", "right side of the back".
             let sign = |f: Face| match f {

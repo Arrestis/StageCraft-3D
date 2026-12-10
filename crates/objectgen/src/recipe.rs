@@ -3,61 +3,13 @@
 
 //! The recipe: what to build, in settings a person can read and change. All lengths are metres.
 
+use crate::curves::{arc_box, radius};
+use crate::kinds::{default_finish, default_size, Base, Style, Tag};
 use serde::{Deserialize, Serialize};
 
 /// Smallest and largest size of anything generated (metres).
 pub const MIN_SIZE: f32 = 0.05;
 pub const MAX_SIZE: f32 = 30.0;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Base {
-    Box,
-    Wall,
-    Platform,
-    Stairs,
-    Ramp,
-    Cylinder,
-    Cone,
-    Sphere,
-    Column,
-    Arch,
-    Table,
-    Crate,
-    Frame,
-}
-
-impl Base {
-    pub const ALL: [Base; 13] = [Base::Box, Base::Wall, Base::Platform, Base::Stairs, Base::Ramp, Base::Cylinder, Base::Cone, Base::Sphere, Base::Column, Base::Arch, Base::Table, Base::Crate, Base::Frame];
-    pub fn label(self) -> &'static str {
-        match self {
-            Base::Box => "Box",
-            Base::Wall => "Wall",
-            Base::Platform => "Platform",
-            Base::Stairs => "Stairs",
-            Base::Ramp => "Ramp",
-            Base::Cylinder => "Cylinder",
-            Base::Cone => "Cone",
-            Base::Sphere => "Ball",
-            Base::Column => "Column",
-            Base::Arch => "Arch",
-            Base::Table => "Table",
-            Base::Crate => "Crate",
-            Base::Frame => "Frame",
-        }
-    }
-    /// Has walls that doors and windows can be cut into.
-    pub fn has_walls(self) -> bool {
-        matches!(self, Base::Box | Base::Wall)
-    }
-    pub fn is_round(self) -> bool {
-        matches!(self, Base::Cylinder | Base::Cone | Base::Sphere | Base::Column)
-    }
-    /// Can carry a roof.
-    pub fn takes_roof(self) -> bool {
-        matches!(self, Base::Box | Base::Wall | Base::Cylinder | Base::Column | Base::Arch | Base::Frame | Base::Crate)
-    }
-}
 
 /// A side of an object, as seen from the front (the audience's side).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,10 +54,14 @@ pub enum FinishKind {
     Fabric,
     Curtain,
     Glass,
+    Canvas,
+    Velour,
+    Bark,
+    Foliage,
 }
 
 impl FinishKind {
-    pub const ALL: [FinishKind; 11] = [
+    pub const ALL: [FinishKind; 15] = [
         FinishKind::Painted,
         FinishKind::Wood,
         FinishKind::Timber,
@@ -117,6 +73,10 @@ impl FinishKind {
         FinishKind::Fabric,
         FinishKind::Curtain,
         FinishKind::Glass,
+        FinishKind::Canvas,
+        FinishKind::Velour,
+        FinishKind::Bark,
+        FinishKind::Foliage,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -131,6 +91,10 @@ impl FinishKind {
             FinishKind::Fabric => "Fabric",
             FinishKind::Curtain => "Curtain",
             FinishKind::Glass => "Glass",
+            FinishKind::Canvas => "Canvas / muslin",
+            FinishKind::Velour => "Velour",
+            FinishKind::Bark => "Bark",
+            FinishKind::Foliage => "Leaves",
         }
     }
     pub fn color(self) -> [u8; 3] {
@@ -146,6 +110,10 @@ impl FinishKind {
             FinishKind::Fabric => [134, 84, 92],
             FinishKind::Curtain => [124, 26, 36],
             FinishKind::Glass => [170, 205, 225],
+            FinishKind::Canvas => [222, 212, 190],
+            FinishKind::Velour => [124, 26, 36],
+            FinishKind::Bark => [92, 70, 52],
+            FinishKind::Foliage => [78, 122, 58],
         }
     }
 }
@@ -174,10 +142,12 @@ pub enum OpeningKind {
     Cutout,
     /// A doorway with a drape hung in it.
     Curtain,
+    /// A round window.
+    Rose,
 }
 
 impl OpeningKind {
-    pub const ALL: [OpeningKind; 5] = [OpeningKind::Door, OpeningKind::Doorway, OpeningKind::Window, OpeningKind::Cutout, OpeningKind::Curtain];
+    pub const ALL: [OpeningKind; 6] = [OpeningKind::Door, OpeningKind::Doorway, OpeningKind::Window, OpeningKind::Rose, OpeningKind::Cutout, OpeningKind::Curtain];
     pub fn label(self) -> &'static str {
         match self {
             OpeningKind::Door => "Door",
@@ -185,6 +155,7 @@ impl OpeningKind {
             OpeningKind::Window => "Window",
             OpeningKind::Cutout => "Opening",
             OpeningKind::Curtain => "Curtained doorway",
+            OpeningKind::Rose => "Rose window",
         }
     }
     /// Usual width, height and height off the floor.
@@ -194,6 +165,7 @@ impl OpeningKind {
             OpeningKind::Doorway | OpeningKind::Curtain => (0.9, 2.05, 0.0),
             OpeningKind::Window => (0.8, 0.9, 1.0),
             OpeningKind::Cutout => (0.8, 0.8, 0.9),
+            OpeningKind::Rose => (1.2, 1.2, 1.3),
         }
     }
 }
@@ -224,12 +196,18 @@ pub struct Opening {
     /// Finish of the door leaf or drape (None = the usual one).
     #[serde(default)]
     pub finish: Option<Finish>,
+    /// Shutters either side of it.
+    #[serde(default)]
+    pub shutters: bool,
+    /// How deep the lining behind it goes, to make the wall look thick.
+    #[serde(default)]
+    pub reveal: f32,
 }
 
 impl Opening {
     pub fn new(kind: OpeningKind, face: Face) -> Opening {
         let (w, h, sill) = kind.default_size();
-        Opening { kind, face, w, h, x: 0.0, sill, arched: false, frame: matches!(kind, OpeningKind::Door | OpeningKind::Window), double: false, open_deg: 0.0, finish: None }
+        Opening { kind, face, w, h, x: 0.0, sill, arched: false, frame: matches!(kind, OpeningKind::Door | OpeningKind::Window), double: false, open_deg: 0.0, finish: None, shutters: false, reveal: 0.0 }
     }
     pub fn label(&self) -> String {
         if self.arched && self.kind == OpeningKind::Doorway {
@@ -365,6 +343,43 @@ pub struct Unit {
     pub treads: u32,
     pub finish: Finish,
     pub place: Place,
+    /// The variety: an oak or a pine, a sky or a city…
+    #[serde(default)]
+    pub style: Style,
+    /// How far round it bends, in degrees (0 = straight).
+    #[serde(default)]
+    pub arc: f32,
+    /// Bulges towards the audience instead of away.
+    #[serde(default)]
+    pub convex: bool,
+    /// How thick the leaves grow, or how many stars there are (1 = usual).
+    #[serde(default = "usual")]
+    pub density: f32,
+    /// How full the folds of a curtain are (0 = flat, 1 = usual).
+    #[serde(default = "usual")]
+    pub pleats: f32,
+    /// 1 = solid; lower is see-through (scrim, gauze).
+    #[serde(default = "usual")]
+    pub opacity: f32,
+    /// Height of its bottom edge off the stage, for things hung overhead.
+    #[serde(default)]
+    pub hang: f32,
+    /// Handrails.
+    #[serde(default)]
+    pub rail: bool,
+    /// A moulding along the top.
+    #[serde(default)]
+    pub cornice: bool,
+    /// Panelling along the bottom (wainscoting).
+    #[serde(default)]
+    pub dado: bool,
+    /// Which of many it is: the same number always grows the same tree.
+    #[serde(default)]
+    pub seed: u32,
+}
+
+fn usual() -> f32 {
+    1.0
 }
 
 impl Unit {
@@ -383,9 +398,65 @@ impl Unit {
             openings: Vec::new(),
             roof: None,
             bevel: 0.0,
-            treads: if base == Base::Stairs { 4 } else { 0 },
+            treads: match base {
+                Base::Stairs => 4,
+                Base::CurvedStairs => 6,
+                Base::SpiralStairs => 14,
+                _ => 0,
+            },
             finish: default_finish(base),
             place: Place::Beside,
+            style: Style::of(base).first().copied().unwrap_or_default(),
+            arc: match base {
+                // These only bend if asked to.
+                Base::Cyc | Base::Backdrop | Base::Counter | Base::Truss => 0.0,
+                b => b.usual_arc(),
+            },
+            convex: false,
+            density: 1.0,
+            pleats: 1.0,
+            opacity: 1.0,
+            hang: match base {
+                Base::Border => 3.8,
+                Base::Batten | Base::Truss => 4.0,
+                Base::HangingFoliage => 2.6,
+                Base::Beam => 2.5,
+                _ => 0.0,
+            },
+            rail: base == Base::SpiralStairs,
+            cornice: false,
+            dado: false,
+            seed: 0,
+        }
+    }
+    /// Make it another variety, with that variety's usual colour and see-through-ness.
+    pub fn restyle(&mut self, s: Style) {
+        let was = crate::lexicon::TERMS.iter().find(|t| t.base == self.base && t.style == self.style);
+        let t = crate::lexicon::TERMS.iter().find(|t| t.base == self.base && t.style == s);
+        let colour = |t: Option<&crate::lexicon::Term>| t.and_then(|t| t.finish).map(|(kind, color)| Finish { kind, color }).unwrap_or(default_finish(self.base));
+        if self.finish == colour(was) {
+            self.finish = colour(t);
+        }
+        if was.map(|t| t.label == self.label).unwrap_or(false) {
+            if let Some(t) = t {
+                self.label = t.label.into();
+            }
+        }
+        self.opacity = match (s, self.style) {
+            (Style::Scrim, _) => 0.35,
+            (_, Style::Scrim) => 1.0,
+            _ => self.opacity,
+        };
+        self.style = s;
+    }
+    /// Where it goes when it's added to something else.
+    pub fn usual_place(&self, main: Base) -> Place {
+        match self.base {
+            Base::Stairs | Base::Ramp | Base::CurvedStairs | Base::Vine | Base::HangingFoliage => Place::Front,
+            Base::CurvedWall if self.style == Style::Bay => Place::Front,
+            Base::Dome | Base::Rail | Base::Beam => Place::OnTop,
+            b if b.tag() == Tag::SoftGoods && matches!(main, Base::Arch | Base::Frame | Base::Platform) => Place::Back,
+            _ => Place::Beside,
         }
     }
     /// Is it built as separate walls (hollow, cut into, or with a side left out)?
@@ -396,7 +467,27 @@ impl Unit {
     pub fn face_len(&self, f: Face) -> f32 {
         match f {
             Face::Left | Face::Right => self.d,
+            _ if self.base == Base::CurvedWall => self.run(),
             _ => self.w,
+        }
+    }
+    /// How long a curved wall is, measured round the bend.
+    pub fn run(&self) -> f32 {
+        (radius(self.w, self.arc) - self.d * 0.5) * self.arc.to_radians()
+    }
+    /// The outside radius of its curve.
+    pub fn bend_radius(&self) -> f32 {
+        match self.base {
+            Base::CurvedStairs => self.d,
+            _ => radius(self.w, self.arc.max(1.0)),
+        }
+    }
+    /// Bend it to this radius, keeping it as far round.
+    pub fn set_bend_radius(&mut self, r: f32) {
+        if self.base == Base::CurvedStairs {
+            self.d = r;
+        } else {
+            self.w = 2.0 * r * arc_box(0.0, self.arc).0;
         }
     }
     /// Put several doors and windows on one wall side by side, doors in the middle.
@@ -431,33 +522,6 @@ impl Unit {
     }
 }
 
-pub fn default_size(b: Base) -> (f32, f32, f32) {
-    match b {
-        Base::Box => (1.0, 1.0, 1.0),
-        Base::Wall => (2.4, 0.1, 2.4),
-        Base::Platform => (2.4, 1.2, 0.4),
-        Base::Stairs => (1.0, 1.12, 0.72),
-        Base::Ramp => (1.2, 2.4, 0.4),
-        Base::Cylinder => (0.6, 0.6, 1.0),
-        Base::Cone => (0.8, 0.8, 1.2),
-        Base::Sphere => (0.6, 0.6, 0.6),
-        Base::Column => (0.4, 0.4, 2.6),
-        Base::Arch => (1.8, 0.3, 2.6),
-        Base::Table => (1.4, 0.8, 0.75),
-        Base::Crate => (0.6, 0.6, 0.6),
-        Base::Frame => (1.2, 0.1, 2.2),
-    }
-}
-
-pub fn default_finish(b: Base) -> Finish {
-    match b {
-        Base::Platform => Finish { kind: FinishKind::Painted, color: [84, 86, 92] },
-        Base::Stairs | Base::Ramp | Base::Table | Base::Crate | Base::Frame => Finish::of(FinishKind::Wood),
-        Base::Column | Base::Arch => Finish::of(FinishKind::Stone),
-        _ => Finish::of(FinishKind::Painted),
-    }
-}
-
 /// Everything needed to build one object again.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Recipe {
@@ -465,6 +529,10 @@ pub struct Recipe {
     pub prompt: String,
     pub name: String,
     pub units: Vec<Unit>,
+    /// Where on the stage it was asked for: left/right (+ = stage left) and down/upstage
+    /// (+ = downstage).
+    #[serde(default)]
+    pub spot: Option<(i8, i8)>,
 }
 
 /// One line of the tool-steps preview.
@@ -490,7 +558,24 @@ impl Recipe {
                 *v = n;
             }
             u.count = u.count.clamp(1, 24);
-            u.treads = if u.base == Base::Stairs { u.treads.clamp(1, 60) } else { 0 };
+            u.treads = if matches!(u.base, Base::Stairs | Base::CurvedStairs | Base::SpiralStairs) { u.treads.clamp(1, 60) } else { 0 };
+            u.arc = match u.base {
+                Base::SpiralStairs => ok(u.arc, 60.0, 1080.0),
+                Base::CurvedWall | Base::CurvedPlatform | Base::SCurve | Base::CurvedStairs => ok(u.arc, 10.0, 360.0),
+                b if b.bends() => ok(u.arc, 0.0, 360.0),
+                _ => ok(u.arc, 0.0, 360.0),
+            };
+            if u.base.is_round() && u.base != Base::Tree {
+                u.d = u.w;
+            }
+            if u.base == Base::CurvedStairs {
+                u.d = u.d.max(u.w + 0.3);
+            }
+            u.seed &= 0xF_FFFF;
+            u.density = ok(u.density, 0.15, 3.0);
+            u.pleats = ok(u.pleats, 0.0, 3.0);
+            u.opacity = ok(u.opacity, 0.08, 1.0);
+            u.hang = ok(u.hang, 0.0, 20.0);
             u.wall_t = ok(u.wall_t, 0.01, u.w.min(u.d) * 0.3);
             u.bevel = ok(u.bevel, 0.0, u.w.min(u.d).min(u.h) * 0.45);
             let mut seen = Vec::new();
@@ -499,7 +584,7 @@ impl Recipe {
                 seen.push(*f);
                 new
             });
-            if u.roof.is_some() && !u.base.takes_roof() {
+            if u.roof.is_some() && (!u.base.takes_roof() || (u.base == Base::CurvedWall && u.arc < 300.0)) {
                 notes.push(format!("A roof needs walls or a column under it, so it was left off the {}", u.label.to_lowercase()));
                 u.roof = None;
             }
@@ -512,8 +597,8 @@ impl Recipe {
                 notes.push(format!("Doors and windows need a box or a wall, so they were left off the {}", u.label.to_lowercase()));
                 u.openings.clear();
             }
-            let (w, d, h, t) = (u.w, u.d, u.h, u.wall_t);
-            let wall = u.base == Base::Wall;
+            let (w, d, h, t) = (u.face_len(Face::Front), u.d, u.h, u.wall_t);
+            let wall = u.base.is_wall();
             for o in u.openings.iter_mut() {
                 if wall && o.face != Face::Front {
                     // A flat wall has one face to cut.
@@ -539,6 +624,12 @@ impl Recipe {
                 let room = ((len - o.w) * 0.5 - edge).max(0.0);
                 o.x = if o.x.is_finite() { o.x.clamp(-room, room) } else { 0.0 };
                 o.open_deg = ok(o.open_deg, 0.0, 110.0);
+                o.reveal = ok(o.reveal, 0.0, 1.5);
+                if o.kind == OpeningKind::Rose {
+                    // Round windows are as tall as they are wide.
+                    o.h = o.h.min(o.w);
+                    o.w = o.h;
+                }
             }
         }
         notes
@@ -554,12 +645,49 @@ impl Recipe {
             match u.base {
                 Base::Stairs => add("Stairs", format!("{}{times}: {} wide, {} deep, {} high, {} treads", u.label, len(u.w), len(u.d), len(u.h), u.treads)),
                 Base::Ramp => add("Ramp", format!("{}{times}: {} wide, {} long, rising {}", u.label, len(u.w), len(u.d), len(u.h))),
-                b if b.is_round() => add("Cylinder", format!("{}{times}: {} across, {} high", u.label, len(u.w), len(u.h))),
+                b @ (Base::Cylinder | Base::Cone | Base::Sphere | Base::Column | Base::Disc) if b.is_round() => add("Cylinder", format!("{}{times}: {} across, {} high", u.label, len(u.w), len(u.h))),
                 Base::Wall | Base::Arch | Base::Frame => add("Box", format!("{}{times}: {} wide, {} high, {} thick", u.label, len(u.w), len(u.h), len(u.d))),
-                _ => {
+                Base::Box | Base::Platform | Base::Table | Base::Crate => {
                     add("Box", format!("{}{times}: draw a {} × {} outline on the floor", u.label, len(u.w), len(u.d)));
                     add("Push-pull", format!("pull it up to {}", len(u.h)));
                 }
+                b => {
+                    let size = if b.is_thin() { format!("{} wide, {} high", len(u.w), len(u.h)) } else { format!("{} wide, {} deep, {} high", len(u.w), len(u.d), len(u.h)) };
+                    let tool = match b.tag() {
+                        Tag::Nature if matches!(b, Base::Rock | Base::Cliff) => "Rock",
+                        Tag::Nature => "Grow",
+                        Tag::SoftGoods => "Hang",
+                        Tag::Furniture => "Furniture",
+                        Tag::Curved => "Curve",
+                        _ => "Box",
+                    };
+                    let style = if u.style == Style::Plain { String::new() } else { format!(" ({})", u.style.label().to_lowercase()) };
+                    add(tool, format!("{}{style}{times}: {size}", u.label));
+                    if b.leads_round() {
+                        add("Stairs", format!("{} treads{}", u.treads, if u.rail { ", with a handrail" } else { "" }));
+                    }
+                }
+            }
+            if u.base.bends() && u.arc > 0.5 {
+                add("Bend", format!("bend it round {:.0}°, radius {}{}", u.arc, len(u.bend_radius()), if u.convex { ", bulging to the audience" } else { "" }));
+            }
+            if u.base == Base::Stairs && u.rail {
+                add("Rail", "add a handrail each side".into());
+            }
+            if matches!(u.base, Base::Curtain | Base::Border) && u.pleats > 0.05 {
+                add("Pleat", format!("gather it into folds, {:.0}% full", u.pleats * 100.0));
+            }
+            if u.base.tag() == Tag::SoftGoods && u.opacity < 0.99 {
+                add("Gauze", format!("make it see-through, {:.0}% solid", u.opacity * 100.0));
+            }
+            if u.base.tag() == Tag::Nature && !matches!(u.base, Base::Rock | Base::Cliff | Base::Stump | Base::Log) && (u.density - 1.0).abs() > 0.01 {
+                add("Leaves", format!("{:.0}% as leafy as usual", u.density * 100.0));
+            }
+            if u.dado {
+                add("Trim", "panel the lower part of the walls".into());
+            }
+            if u.cornice {
+                add("Trim", "run a cornice along the top".into());
             }
             if u.is_shell() {
                 add("Shell", format!("hollow it out with walls {} thick", len(u.wall_t)));
@@ -577,7 +705,7 @@ impl Recipe {
                 let frame = if o.frame { ", with a frame" } else { "" };
                 match o.kind {
                     OpeningKind::Door => add("Door", format!("hang {}{frame}", if o.double { "two doors on hinges" } else { "a door on hinges" })),
-                    OpeningKind::Window => add("Window", format!("fit glass and glazing bars{frame}")),
+                    OpeningKind::Window | OpeningKind::Rose => add("Window", format!("fit glass and glazing bars{frame}")),
                     OpeningKind::Curtain => add("Drape", "hang a curtain in it".into()),
                     _ if o.frame => add("Door", "put a frame round it".into()),
                     _ => {}
@@ -599,8 +727,26 @@ impl Recipe {
                 add("Move", format!("put the {} {}", u.label.to_lowercase(), u.place.label()));
             }
         }
-        add("Snap", "stand it on the stage floor, front to the audience".into());
+        match self.units.first().map(|u| u.hang).unwrap_or(0.0) {
+            h if h > 0.01 => add("Hang", format!("hang it with its bottom edge {} off the stage", len(h))),
+            _ => add("Snap", "stand it on the stage floor, front to the audience".into()),
+        }
         v
+    }
+
+    /// Where it belongs in the library.
+    pub fn tag(&self) -> Tag {
+        match self.units.first() {
+            // A wagon of scenery is a level; a bent truss or bar is a curve.
+            Some(u) if u.arc > 0.5 && !matches!(u.base.tag(), Tag::SoftGoods | Tag::Furniture) => Tag::Curved,
+            Some(u) => u.base.tag(),
+            None => Tag::Architecture,
+        }
+    }
+
+    /// How far off the stage its bottom edge hangs.
+    pub fn hang(&self) -> f32 {
+        self.units.first().map(|u| u.hang).unwrap_or(0.0)
     }
 
     /// A short name made from the parts ("House with door and gable roof").

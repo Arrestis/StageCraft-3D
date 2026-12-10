@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.12.0 – 2026-12-10
+
+Text to Object learns the whole stage: curved scenery, backdrops and curtains, trees and
+plants, stairs, arches and furniture. Still offline, and still built by Stagecraft itself.
+
+- **More than 120 kinds of scenery from plain English**, with several words for most: flats,
+  facades and box sets; curved and serpentine walls, bays, apses, revolves, rings, domes, vaults
+  and rotundas; backdrops, cycloramas, scrims, star drops, curtains, legs, borders, valances and
+  swags; trees (oak, pine, willow, birch, palm, dead), hedges, topiary, flowers, grass, ivy and
+  rocks; platforms, steeldeck, balconies and wagons; straight, curved and spiral stairs;
+  proscenium, gothic and elliptical arches, columns and truss; tables, chairs, sofas, beds,
+  bookshelves, bars, barrels and chests.
+- **Curves**: give an arc in degrees, a radius or a chord. Doors, windows and arches follow the
+  bend, and a round tower can have a door in it. Things can stand in the hollow of a curve
+  without an overlap warning.
+- **Backdrops and curtains**: painted skies, hills, forests and cities; lit stars; see-through
+  scrim and gauze; pleats. Backdrops go across the back of the stage, and borders hang overhead.
+- **Trees and plants** grow from one size, and the same words always grow the same tree.
+- **Openings and trim**: rose windows, shutters, deep reveals, wainscoting and cornices. Stairs
+  over 75 cm high get handrails by themselves.
+- **Stage directions**: upstage, downstage, stage left and right, and DSL, USR and so on say
+  where it goes.
+- **Recipe**: sliders for how far round, radius, how leafy, how full the folds are, how
+  see-through it is and its height off the stage, with a choice of kinds.
+- **Object Library**: every object is tagged (Architecture, Curved Pieces, Backdrops & Soft
+  Goods, Foliage & Nature, Platforms & Stairs, Furniture); click a tag to show only that sort.
+- **Build Keywords** has ten groups, every word can be clicked, and the manual has the same
+  tables.
+- New tests check every word, sizes in metric and imperial, angles and radii, curved walls and
+  arches, cloths, trees, the library and placing on the stage. Objects and projects from earlier
+  versions open as before.
+
 ## v0.11.0 – 2026-12-10
 
 Text to Object: describe it in plain English and Stagecraft builds it. Plus undo / redo and handles.

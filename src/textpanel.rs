@@ -17,7 +17,7 @@ use crate::textobj;
 use egui::{Color32, RichText, Ui};
 use stagecraft_objectgen as gen;
 use crate::recipepanel::recipe_editor;
-use stagecraft_objectgen::{keywords, Recipe};
+use stagecraft_objectgen::{keywords, Recipe, Tag};
 
 /// Text colours that read well in the dark and the light theme.
 fn amber(ui: &Ui) -> Color32 {
@@ -44,6 +44,8 @@ pub struct TextPanel {
     /// Show the Build Keywords guide.
     pub keywords: bool,
     filter: String,
+    /// Show only this sort of object in the library.
+    tag: Option<Tag>,
     /// Changing a piece on stage (its id), or an object in the library (its number).
     pub piece: Option<u32>,
     pub lib: Option<usize>,
@@ -320,7 +322,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             let tone = grey(ui);
             ui.label(RichText::new("Try:").size(12.0).color(tone));
-            for (e, short) in keywords::EXAMPLES.iter().zip(["Little house", "Brick wall", "Platform & stairs", "Stone arch", "Box set"]) {
+            for (e, short) in keywords::EXAMPLES.iter().zip(["Little house", "Curved wall", "Curved cyc", "Red curtain", "Tree & hedge"]) {
                 if ui.small_button(short).on_hover_text(*e).clicked() {
                     self.text.new_object();
                     self.text.say(e, self.feet);
@@ -427,8 +429,8 @@ impl App {
             ui.add(egui::TextEdit::singleline(&mut self.text.filter).hint_text("Find a word").desired_width(f32::INFINITY));
         });
         let q = self.text.filter.trim().to_lowercase();
-        let mut insert: Option<&str> = None;
-        let mut try_it: Option<&str> = None;
+        let mut insert: Option<&'static str> = None;
+        let mut try_it: Option<&'static str> = None;
         if q.is_empty() {
             egui::CollapsingHeader::new(RichText::new("Ready to run").strong()).default_open(true).show(ui, |ui| {
                 for e in keywords::EXAMPLES {
@@ -438,24 +440,38 @@ impl App {
                 }
             });
         }
-        for c in keywords::CATEGORIES {
-            let words: Vec<&keywords::Keyword> = c.words.iter().filter(|k| q.is_empty() || k.word.to_lowercase().contains(&q) || k.what.to_lowercase().contains(&q)).collect();
+        for (n, c) in keywords::categories().iter().enumerate() {
+            let words: Vec<&'static keywords::Keyword> = c.words.iter().filter(|k| k.matches(&q)).collect();
             if words.is_empty() {
                 continue;
             }
-            egui::CollapsingHeader::new(RichText::new(c.title).strong()).default_open(true).show(ui, |ui| {
+            // Searching opens everything that matches.
+            let open = if q.is_empty() { None } else { Some(true) };
+            egui::CollapsingHeader::new(RichText::new(c.title).strong()).id_salt(("kw", n, q.is_empty())).default_open(n < 2).open(open).show(ui, |ui| {
                 let tone = grey(ui);
             ui.label(RichText::new(c.intro).size(11.5).color(tone));
                 for k in words {
                     ui.horizontal(|ui| {
                         if ui.small_button("▶").on_hover_text(format!("Try: {}", k.example)).clicked() {
-                            try_it = Some(k.example);
+                            try_it = Some(k.example.as_str());
                         }
                         if ui.button(RichText::new(k.word).strong()).on_hover_text(format!("Adds “{}”", k.insert)).clicked() {
                             insert = Some(k.insert);
                         }
                         ui.add(egui::Label::new(RichText::new(k.what).size(12.0)).wrap());
                     });
+                    if !k.also.is_empty() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.add_space(26.0);
+                            ui.spacing_mut().item_spacing = egui::vec2(3.0, 2.0);
+                            ui.label(RichText::new("or").size(11.0).color(tone));
+                            for w in k.also {
+                                if ui.add(egui::Button::new(RichText::new(*w).size(11.5)).small()).on_hover_text(format!("Adds “{w}”")).clicked() {
+                                    insert = Some(w);
+                                }
+                            }
+                        });
+                    }
                 }
             });
         }
@@ -482,8 +498,23 @@ impl App {
             let tone = grey(ui);
             ui.label(RichText::new("Objects you make with Text to Object are kept here, ready for any scene or venue.").size(12.0).color(tone));
         }
+        // Show one sort at a time.
+        let tag_of = |x: &LibItem| x.recipe.as_ref().map(|r| r.tag());
+        let tags: Vec<Tag> = Tag::ALL.into_iter().filter(|t| list.iter().any(|(_, x)| tag_of(x) == Some(*t))).collect();
+        if self.text.tag.map(|t| !tags.contains(&t)).unwrap_or(false) {
+            self.text.tag = None;
+        }
+        if tags.len() > 1 {
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.text.tag, None, "All");
+                for t in &tags {
+                    ui.selectable_value(&mut self.text.tag, Some(*t), t.label());
+                }
+            });
+        }
         let mut act: Option<(usize, u8)> = None;
-        for (i, it) in &list {
+        let only = self.text.tag;
+        for (i, it) in list.iter().filter(|(_, x)| only.is_none() || tag_of(x) == only) {
             let tex = self.thumb(ui.ctx(), it);
             ui.horizontal(|ui| {
                 let tip = it.recipe.as_ref().map(|r| format!("“{}”\nClick to add it to the stage", r.prompt)).unwrap_or_default();
@@ -502,6 +533,10 @@ impl App {
                     let f = |k: usize| fmt_len(hi[k] - lo[k], self.feet);
                     let tone = grey(ui);
             ui.label(RichText::new(format!("{} × {} × {} high", f(0), f(2), f(1))).size(11.0).color(tone));
+                    if let Some(t) = tag_of(it) {
+                        let tone = amber(ui);
+                        ui.label(RichText::new(format!("🏷 {}", t.label())).size(11.0).color(tone));
+                    }
                     ui.horizontal(|ui| {
                         if ui.small_button("+ Add").on_hover_text(&tip).clicked() {
                             act = Some((*i, 0));
@@ -565,6 +600,36 @@ impl App {
                     });
                 }
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Contact sheets of everything in the lexicon, to look over by eye:
+    /// `cargo test contact_sheets -- --ignored` (saved in target/sheets).
+    #[test]
+    #[ignore]
+    fn contact_sheets() {
+        let dir = std::path::Path::new("target/sheets");
+        std::fs::create_dir_all(dir).unwrap();
+        for (n, c) in keywords::categories().iter().enumerate() {
+            let (w, h, cols) = (300usize, 250usize, 6usize);
+            let list: Vec<&str> = c.words.iter().map(|k| k.example.as_str()).chain(if n == 0 { keywords::EXAMPLES } else { &[] }.iter().copied()).collect();
+            let rows = list.len().div_ceil(cols);
+            let mut sheet = image::RgbaImage::new((w * cols) as u32, (h * rows) as u32);
+            for (i, s) in list.iter().enumerate() {
+                let it = textobj::item(&gen::parse(s, &Default::default()).unwrap().recipe);
+                let img = picture(&it, 28.0, w, h);
+                for (k, p) in img.pixels.iter().enumerate() {
+                    let (x, y) = ((i % cols) * w + k % w, (i / cols) * h + k / w);
+                    sheet.put_pixel(x as u32, y as u32, image::Rgba(p.to_array()));
+                }
+                println!("{n}: row {} column {} = {s}", i / cols + 1, i % cols + 1);
+            }
+            sheet.save(dir.join(format!("{n}.png"))).unwrap();
         }
     }
 }

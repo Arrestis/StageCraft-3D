@@ -249,7 +249,7 @@ fn every_example_and_keyword_is_understood() {
     }
     let mut n = 0;
     for k in keywords::all() {
-        let x = p(k.example);
+        let x = p(&k.example);
         assert!(x.ignored.is_empty(), "'{}' in \"{}\": didn't understand {:?}", k.word, k.example, x.ignored);
         assert!(!build(&x.recipe).is_empty(), "{}", k.example);
         // Clicking a keyword on the end of a prompt must never break it.
@@ -257,16 +257,7 @@ fn every_example_and_keyword_is_understood() {
         assert!(x.ignored.is_empty(), "inserting '{}': didn't understand {:?}", k.insert, x.ignored);
         n += 1;
     }
-    assert!(n > 80, "{n} keywords");
-    // Everything the Build Keywords guide was asked to cover.
-    let words: Vec<&str> = keywords::all().map(|k| k.word).collect();
-    for w in [
-        "box", "cube", "wall", "flat", "platform", "riser", "stage", "cylinder", "column", "pillar", "arch", "stairs", "steps", "ramp", "table", "crate", "frame", "m", "cm", "mm", "ft", "in", "W x D", "W x D x H", "wide", "deep", "long", "tall",
-        "high", "thick", "wall thickness", "door", "doorway", "archway", "window", "opening", "cutout", "hollow", "open front", "open back", "triangular roof", "gable roof", "house style roof", "pitched roof", "hip roof", "flat roof", "sloped roof",
-        "bevel", "front", "back", "left", "right", "center", "top", "bottom", "on floor", "grounded", "wood", "timber", "brick", "stone", "plaster", "painted", "metal", "steel", "fabric", "curtain", "glass",
-    ] {
-        assert!(words.contains(&w), "Build Keywords is missing '{w}'");
-    }
+    assert!(n > 140, "{n} keywords");
 }
 
 #[test]

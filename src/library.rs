@@ -11,7 +11,7 @@ use crate::model::*;
 // ------------------------------------------------------------------ part helpers
 
 fn part(shape: Shape, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32) -> Part {
-    Part { shape, offset: [x, y, z], size: [w.max(0.005), h.max(0.002), d.max(0.002)], rot: 0.0, color: None, material: None, hinge: None }
+    Part { shape, offset: [x, y, z], size: [w.max(0.005), h.max(0.002), d.max(0.002)], rot: 0.0, color: None, material: None, hinge: None, opacity: 1.0, glow: 0.0 }
 }
 fn bx(x: f32, y: f32, z: f32, w: f32, h: f32, d: f32) -> Part {
     part(Shape::Box, x, y, z, w, h, d)

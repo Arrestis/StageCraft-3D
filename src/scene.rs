@@ -145,6 +145,17 @@ pub fn piece_geo(g: &mut Geo, p: &Piece, base: V3, rot: f32, obj: u32, highlight
         if m == Material::Glass {
             g.mats[mat as usize].emissive = 0.35;
         }
+        if part.glow > 0.0 {
+            g.mats[mat as usize].emissive = part.glow;
+        }
+        if part.opacity < 1.0 {
+            g.mats[mat as usize].alpha = part.opacity.max(0.03);
+            g.mats[mat as usize].flags |= crate::raster::F_NO_EDGE;
+        }
+        // Outlines round every leaf or star would turn them black.
+        if matches!(part.shape, Shape::Leaves(..) | Shape::LeafBox(..) | Shape::Blades(..) | Shape::Stars(..) | Shape::Drape(_) | Shape::Swag(_)) {
+            g.mats[mat as usize].flags |= crate::raster::F_NO_EDGE;
+        }
         let ps = V3::from_arr(part.size);
         let po = V3::from_arr(part.offset);
         let prot = part.rot;

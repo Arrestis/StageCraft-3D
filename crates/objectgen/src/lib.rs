@@ -22,15 +22,23 @@
 //! object's front faces the audience; left and right are as seen from the front.
 
 mod build;
+mod cloth;
+mod curves;
 mod draft;
+mod furniture;
 mod items;
 pub mod keywords;
+mod kinds;
 mod lex;
+pub mod lexicon;
+mod nature;
 mod parse;
 mod recipe;
 mod shape;
 mod vocab;
 
 pub use build::{bounds, build, Block, Swing, Tool};
+pub use curves::{arc_box, arc_outline};
+pub use kinds::*;
 pub use parse::{parse, ParseOptions, Parsed};
 pub use recipe::*;

@@ -4,7 +4,9 @@
 //! From a recipe to building blocks. Each block is something Stagecraft's own modelling tools
 //! make: nothing here is a ready-made mesh.
 
+use crate::kinds::{Base, Style};
 use crate::recipe::*;
+use crate::{cloth, curves, furniture, nature};
 
 /// A Stagecraft modelling tool. Every block is this shape stretched to its size.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,12 +29,48 @@ pub enum Tool {
     Hip(f32),
     /// Box with a smaller top: the top's width and depth as a share of the bottom's.
     Bevel(f32, f32),
+    /// Ring sector: inside radius as a share of the outside, and degrees round.
+    Arc(f32, f32),
+    /// The curved panel above a rounded arch in a curved wall.
+    ArcArch(f32, f32),
+    /// Ring sector that climbs as it goes round; the last number is its own thickness.
+    Helix(f32, f32, f32),
+    /// Half ball (degrees round).
+    Dome(f32),
+    /// Half barrel lying front to back; its hollow as a share of the whole.
+    Vault(f32),
+    /// The panel above a pointed arch.
+    GothicTop,
+    /// Square panel with a round hole.
+    RoundHole,
+    /// Round post: its top width as a share of its bottom.
+    Taper(f32),
+    /// Leaning branch, to the right: thinner at the top, thickness as a share of its width.
+    Limb(f32, f32),
+    /// Round bar lying left to right.
+    Roll,
+    /// Bar rising to the back: its thickness as a share of its height.
+    Slant(f32),
+    /// Pleated cloth with this many folds.
+    Drape(f32),
+    /// Cloth looped up in scallops.
+    Swag(u32),
+    /// Points of light (how many, pattern).
+    Stars(u32, u32),
+    /// Ball of leaves (how many, pattern).
+    Leaves(u32, u32),
+    /// Clipped box of leaves (how many, pattern).
+    LeafBox(u32, u32),
+    /// Blades or fronds (how many, how far they arch over).
+    Blades(u32, f32),
+    /// Boulder (pattern).
+    Rock(u32),
 }
 
 /// How a hinged block swings (see Stagecraft's `Hinge`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Swing {
-    /// -1 = hinged on its left edge, +1 = right edge.
+    /// -1 = hinged on its left edge, +1 = right edge, 0 = back edge (a lid).
     pub side: i8,
     pub open_deg: f32,
     pub label: String,
@@ -52,21 +90,42 @@ pub struct Block {
     /// None = the object's main finish (its first part's).
     pub finish: Option<Finish>,
     pub swing: Option<Swing>,
+    /// 1 = solid; lower is see-through.
+    pub opacity: f32,
+    /// How much it lights up by itself.
+    pub glow: f32,
 }
 
-const TRIM: Finish = Finish { kind: FinishKind::Painted, color: [235, 230, 220] };
-const DOOR: Finish = Finish { kind: FinishKind::Timber, color: [120, 70, 40] };
-const BRASS: Finish = Finish { kind: FinishKind::Metal, color: [200, 170, 90] };
-const DARK_WOOD: Finish = Finish { kind: FinishKind::Timber, color: [92, 60, 38] };
+pub(crate) const TRIM: Finish = Finish { kind: FinishKind::Painted, color: [235, 230, 220] };
+pub(crate) const DOOR: Finish = Finish { kind: FinishKind::Timber, color: [120, 70, 40] };
+pub(crate) const BRASS: Finish = Finish { kind: FinishKind::Metal, color: [200, 170, 90] };
+pub(crate) const IRON: Finish = Finish { kind: FinishKind::Steel, color: [58, 60, 66] };
+pub(crate) const DARK_WOOD: Finish = Finish { kind: FinishKind::Timber, color: [92, 60, 38] };
 
 /// Turn a point about the upright axis (the same way Stagecraft turns set pieces).
-fn turn(x: f32, z: f32, deg: f32) -> (f32, f32) {
+pub(crate) fn turn(x: f32, z: f32, deg: f32) -> (f32, f32) {
     let (s, c) = deg.to_radians().sin_cos();
     (x * c + z * s, -x * s + z * c)
 }
 
-fn blk(tool: Tool, at: [f32; 3], size: [f32; 3]) -> Block {
-    Block { tool, at, size: size.map(|s| s.max(0.003)), rot: 0.0, finish: None, swing: None }
+/// A repeatable random number in 0..1.
+pub(crate) fn rnd(seed: u32, i: u32) -> f32 {
+    let mut h = seed.wrapping_mul(0x9E37_79B1) ^ i.wrapping_mul(0x85EB_CA77) ^ 0x51ED_270B;
+    h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+    h = (h ^ (h >> 12)).wrapping_mul(0x297A_2D39);
+    ((h ^ (h >> 15)) & 0xFFFF) as f32 / 65536.0
+}
+
+pub(crate) fn darker(f: Finish, by: u8) -> Finish {
+    Finish { kind: f.kind, color: f.color.map(|x| x.saturating_sub(by)) }
+}
+
+pub(crate) fn lighter(f: Finish, by: u8) -> Finish {
+    Finish { kind: f.kind, color: f.color.map(|x| x.saturating_add(by)) }
+}
+
+pub(crate) fn blk(tool: Tool, at: [f32; 3], size: [f32; 3]) -> Block {
+    Block { tool, at, size: size.map(|s| s.max(0.003)), rot: 0.0, finish: None, swing: None, opacity: 1.0, glow: 0.0 }
 }
 
 /// Lowest and highest corner of a set of blocks (doors shut).
@@ -78,7 +137,15 @@ pub fn bounds(blocks: &[Block]) -> ([f32; 3], [f32; 3]) {
     let mut hi = [f32::MIN; 3];
     for b in blocks {
         let (hw, hd) = (b.size[0] * 0.5, b.size[2] * 0.5);
-        for (x, z) in [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)] {
+        let corners: Vec<(f32, f32)> = match b.tool {
+            // Curves only reach as far as the curve itself.
+            Tool::Arc(inner, sweep) | Tool::ArcArch(inner, sweep) | Tool::Helix(inner, sweep, _) => {
+                curves::arc_outline(inner, sweep).into_iter().map(|(x, z)| (x * hw, z * hd)).collect()
+            }
+            Tool::Cylinder | Tool::Cone | Tool::Sphere => (0..24).map(|i| (i as f32 * 15f32.to_radians()).sin_cos()).map(|(s, c)| (s * hw, c * hd)).collect(),
+            _ => vec![(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)],
+        };
+        for (x, z) in corners {
             let (x, z) = turn(x, z, b.rot);
             lo[0] = lo[0].min(b.at[0] + x);
             hi[0] = hi[0].max(b.at[0] + x);
@@ -105,11 +172,16 @@ pub fn build(r: &Recipe) -> Vec<Block> {
     }
     let main_w = main.w + step * (n - 1) as f32;
     let main_top = bounds(&out).1[1];
+    // Curved things reach further up and downstage than they are thick.
+    let main_d = if main.arc > 0.5 || main.base.tag() == crate::kinds::Tag::Curved { bounds(&one).1[2] * 2.0 } else { main.d };
     // Extra parts.
     let on_top_total: u32 = r.units.iter().skip(1).filter(|u| u.place == Place::OnTop).map(|u| u.count.max(1)).sum();
     let mut on_top_i = 0u32;
     for u in r.units.iter().skip(1) {
         let mut b = unit_blocks(u);
+        if u.hang > 0.0 && main.hang <= 0.0 {
+            b = moved(&b, 0.0, u.hang, 0.0, 0.0);
+        }
         if u.finish != main.finish {
             for x in b.iter_mut().filter(|x| x.finish.is_none()) {
                 x.finish = Some(u.finish);
@@ -117,21 +189,27 @@ pub fn build(r: &Recipe) -> Vec<Block> {
         }
         let cnt = u.count.max(1);
         // Steps and ramps lead up to the side they are on.
-        let leads = matches!(u.base, Base::Stairs | Base::Ramp);
+        let leads = u.base.leads();
         let spread = |i: u32| (i as f32 - (cnt - 1) as f32 * 0.5) * (u.w + 0.4);
         match u.place {
             Place::OnTop => {
                 for _ in 0..cnt {
                     let x = ((on_top_i as f32 + 0.5) / on_top_total.max(1) as f32 - 0.5) * main_w;
                     on_top_i += 1;
-                    out.extend(moved(&b, x, main_top, 0.0, 0.0));
+                    // Rails run along the back edge.
+                    let z = if u.base == Base::Rail { (u.d - main_d) * 0.5 } else { 0.0 };
+                    out.extend(moved(&b, x, main_top, z, 0.0));
                 }
             }
             Place::Front | Place::Back => {
                 let s = if u.place == Place::Front { 1.0 } else { -1.0 };
                 let rot = if leads && s < 0.0 { 180.0 } else { 0.0 };
+                // Ivy climbs either side of a way through.
+                let sides = u.base == Base::Vine && matches!(main.base, Base::Arch | Base::Frame);
+                let cnt = if sides { 2 } else { cnt };
                 for i in 0..cnt {
-                    out.extend(moved(&b, spread(i), 0.0, s * (main.d + u.d) * 0.5, rot));
+                    let x = if sides { (i as f32 - 0.5) * (main_w - u.w).max(0.0) } else { spread(i) };
+                    out.extend(moved(&b, x, 0.0, s * (main_d + u.d) * 0.5, rot));
                 }
             }
             Place::Left | Place::Right => {
@@ -141,7 +219,7 @@ pub fn build(r: &Recipe) -> Vec<Block> {
                         out.extend(moved(&b, s * (main_w + u.d) * 0.5, 0.0, spread(i), 90.0 * s));
                     } else if u.base == Base::Wall && main.base == Base::Wall {
                         // A return: a side wall coming forward from the end of the main wall.
-                        out.extend(moved(&b, s * (main_w - u.d) * 0.5, 0.0, (main.d + u.w) * 0.5, -90.0 * s));
+                        out.extend(moved(&b, s * (main_w - u.d) * 0.5, 0.0, (main_d + u.w) * 0.5, -90.0 * s));
                     } else {
                         let x = s * ((main_w + u.w) * 0.5 + i as f32 * (u.w + 0.2));
                         out.extend(moved(&b, x, 0.0, 0.0, 0.0));
@@ -151,7 +229,7 @@ pub fn build(r: &Recipe) -> Vec<Block> {
             Place::Corners => {
                 // On the corners of a platform; just outside the corners of anything taller.
                 let on = main.base == Base::Platform || main.h <= 1.2;
-                let (x, z, y) = if on { ((main_w - u.w) * 0.5, (main.d - u.d) * 0.5, main_top) } else { ((main_w + u.w) * 0.5, (main.d + u.d) * 0.5, 0.0) };
+                let (x, z, y) = if on { ((main_w - u.w) * 0.5, (main_d - u.d) * 0.5, main_top) } else { ((main_w + u.w) * 0.5, (main_d + u.d) * 0.5, 0.0) };
                 for (sx, sz) in [(-1.0, 1.0), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
                     out.extend(moved(&b, sx * x, y, sz * z, 0.0));
                 }
@@ -172,7 +250,7 @@ pub fn build(r: &Recipe) -> Vec<Block> {
     out
 }
 
-fn moved(b: &[Block], x: f32, y: f32, z: f32, rot: f32) -> Vec<Block> {
+pub(crate) fn moved(b: &[Block], x: f32, y: f32, z: f32, rot: f32) -> Vec<Block> {
     b.iter()
         .map(|k| {
             let mut k = k.clone();
@@ -192,15 +270,25 @@ fn unit_blocks(u: &Unit) -> Vec<Block> {
     match u.base {
         Base::Box if u.is_shell() => shell(&mut v, u, body_h),
         Base::Box => v.push(blk(Tool::Box, [0.0; 3], [w, body_h, d])),
-        Base::Wall => wall(&mut v, w, h, d, 0.0, 0.0, &u.openings.iter().collect::<Vec<_>>()),
-        Base::Arch => {
-            let pier = (w * 0.16).clamp(0.05, 0.4);
-            let mut o = Opening::new(OpeningKind::Doorway, Face::Front);
-            o.arched = true;
-            o.w = (w - 2.0 * pier).max(0.05);
-            o.h = (h - pier.min(h * 0.2)).max(0.05);
-            wall(&mut v, w, h, d, 0.0, 0.0, &[&o]);
+        Base::Wall if u.style == Style::BookFlat => {
+            // Two flats hinged down the middle, standing half open.
+            let half = w * 0.5 / 38f32.to_radians().cos();
+            for s in [-1.0f32, 1.0] {
+                let mut b = blk(Tool::Box, [s * w * 0.25, 0.0, -half * 0.5 * 38f32.to_radians().sin()], [half, h, d]);
+                b.rot = s * 38.0;
+                v.push(b);
+                for y in [0.15, 0.5, 0.85] {
+                    let mut k = blk(Tool::Cylinder, [0.0, h * y, d * 0.5], [0.03, 0.14, 0.03]);
+                    k.finish = Some(IRON);
+                    v.push(k);
+                }
+            }
         }
+        Base::Wall => wall(&mut v, w, h, d, 0.0, 0.0, &u.openings.iter().collect::<Vec<_>>(), u.dado),
+        Base::Arch => {
+            arch(&mut v, u);
+        }
+        Base::Platform if u.style == Style::Deck => v = furniture::legged_deck(u),
         Base::Platform => {
             let deck = 0.025f32.min(body_h * 0.3);
             v.push(blk(Tool::Box, [0.0; 3], [w, body_h - deck, d]));
@@ -208,11 +296,17 @@ fn unit_blocks(u: &Unit) -> Vec<Block> {
             top.finish = Some(Finish { kind: u.finish.kind, color: u.finish.color.map(|x| x.saturating_sub(18)) });
             v.push(top);
         }
-        Base::Stairs => v.push(blk(Tool::Stairs(u.treads.clamp(1, 60) as u8), [0.0; 3], [w, h, d])),
+        Base::Stairs => {
+            v.push(blk(Tool::Stairs(u.treads.clamp(1, 60) as u8), [0.0; 3], [w, h, d]));
+            if u.rail {
+                v.extend(furniture::stair_rails(u));
+            }
+        }
         Base::Ramp => v.push(blk(Tool::Ramp, [0.0; 3], [w, h, d])),
-        Base::Cylinder => v.push(blk(Tool::Cylinder, [0.0; 3], [w, h, d])),
+        Base::Cylinder => v.push(curves::drum(u, h)),
         Base::Cone => v.push(blk(Tool::Cone, [0.0; 3], [w, h, d])),
         Base::Sphere => v.push(blk(Tool::Sphere, [0.0; 3], [w, h, d])),
+        Base::Column if u.style != Style::Plain => column(&mut v, u),
         Base::Column => {
             // Square base, round foot, shaft, round neck, square top.
             let b = (w * 0.35).min(h * 0.1);
@@ -222,16 +316,7 @@ fn unit_blocks(u: &Unit) -> Vec<Block> {
             v.push(blk(Tool::Cylinder, [0.0, h - b, 0.0], [w * 0.92, b * 0.4, d * 0.92]));
             v.push(blk(Tool::Box, [0.0, h - b * 0.6, 0.0], [w, b * 0.6, d]));
         }
-        Base::Table => {
-            let top = 0.04f32.min(h * 0.3);
-            let leg = 0.06f32.min(w.min(d) * 0.25);
-            v.push(blk(Tool::Box, [0.0, h - top, 0.0], [w, top, d]));
-            for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-                let mut l = blk(Tool::Box, [sx * (w * 0.5 - leg * 0.8), 0.0, sz * (d * 0.5 - leg * 0.8)], [leg, h - top, leg]);
-                l.finish = Some(DARK_WOOD);
-                v.push(l);
-            }
-        }
+        Base::Table => v = furniture::table(u),
         Base::Crate => {
             let e = (w.min(d).min(h) * 0.12).min(0.08);
             let i = e * 0.35;
@@ -262,15 +347,131 @@ fn unit_blocks(u: &Unit) -> Vec<Block> {
                 v.push(blk(Tool::Box, [0.0; 3], [w - 2.0 * p, p, d]));
             }
         }
+        Base::CurvedWall => v = curves::curved_wall(u),
+        Base::SCurve => v = curves::s_curve(u),
+        Base::CurvedPlatform => v = curves::curved_platform(u),
+        Base::Disc => v = curves::disc(u),
+        Base::Ring => v = curves::round_ring(u),
+        Base::CurvedStairs => v = curves::curved_stairs(u),
+        Base::SpiralStairs => v = curves::spiral_stairs(u),
+        Base::Vault => v = curves::vault(u),
+        Base::Dome => v = curves::dome(u),
+        Base::Rotunda => v = curves::rotunda(u),
+        Base::Truss => v = curves::truss(u),
+        Base::Beam => v.push(blk(Tool::Box, [0.0; 3], [w, h, d])),
+        Base::Backdrop | Base::Cyc => v = cloth::backdrop(u),
+        Base::Curtain => v = cloth::curtain(u),
+        Base::Border => v = cloth::border(u),
+        Base::Batten => v = cloth::batten(u),
+        Base::Tree => v = nature::tree(u),
+        Base::Stump => v = nature::stump(u),
+        Base::Log => v = nature::log(u),
+        Base::Bush => v = nature::bush(u),
+        Base::Hedge => v = nature::hedge(u),
+        Base::Topiary => v = nature::topiary(u),
+        Base::PottedPlant => v = nature::potted(u),
+        Base::Fern => v = nature::fern(u),
+        Base::Grass => v = nature::grass(u),
+        Base::Flowers => v = nature::flowers(u),
+        Base::Vine => v = nature::vine(u),
+        Base::HangingFoliage => v = nature::hanging(u),
+        Base::Rock => v = nature::rocks(u),
+        Base::Cliff => v = nature::cliff(u),
+        Base::Wagon => v = furniture::wagon(u),
+        Base::Balcony => v = furniture::balcony(u),
+        Base::Rail => v = furniture::rail(u),
+        Base::Desk => v = furniture::desk(u),
+        Base::Counter => v = furniture::counter(u),
+        Base::Chair => v = furniture::chair(u),
+        Base::Sofa => v = furniture::sofa(u),
+        Base::Bed => v = furniture::bed(u),
+        Base::Shelves => v = furniture::shelves(u),
+        Base::Cabinet => v = furniture::cabinet(u),
+        Base::Barrel => v = furniture::barrel(u),
+        Base::Chest => v = furniture::chest(u),
+    }
+    if u.cornice && matches!(u.base, Base::Box | Base::Wall) {
+        let mut k = blk(Tool::Box, [0.0, h - 0.14f32.min(h * 0.2), 0.0], [w + 0.1, 0.14f32.min(h * 0.2), d + 0.1]);
+        k.finish = Some(TRIM);
+        if u.base == Base::Wall || u.roof.is_none() {
+            v.push(k);
+        }
     }
     if bevelled {
         let b = h - body_h;
         v.push(blk(Tool::Bevel((1.0 - 2.0 * b / w).max(0.05), (1.0 - 2.0 * b / d).max(0.05)), [0.0, body_h, 0.0], [w, b, d]));
     }
     if let Some(r) = &u.roof {
-        roof(&mut v, w, d, h, r, u.base);
+        // A round tower's walls are thin, but its roof is as deep as it is wide.
+        let round = u.base == Base::CurvedWall;
+        roof(&mut v, w, if round { w } else { d }, h, r, if round { Base::Cylinder } else { u.base });
     }
     v
+}
+
+/// An arch to walk through: round, pointed, flattened or a grand proscenium.
+fn arch(v: &mut Vec<Block>, u: &Unit) {
+    let (w, d, h) = (u.w, u.d, u.h);
+    let grand = u.style == Style::Grand;
+    let pier = if grand { (w * 0.1).clamp(0.2, 1.2) } else { (w * 0.16).clamp(0.05, 0.4) };
+    let head = pier.min(h * 0.2);
+    let gap = (w - 2.0 * pier).max(0.05);
+    // How tall the curved part is.
+    let rise = match u.style {
+        Style::Grand => (gap * 0.1).min(h * 0.12),
+        Style::Ellipse => (gap * 0.28).min(h * 0.4),
+        Style::Gothic => (gap * 0.87).min((h - head) * 0.6),
+        _ => (gap * 0.5).min((h - head) * 0.6),
+    };
+    for s in [-1.0, 1.0] {
+        v.push(blk(Tool::Box, [s * (w - pier) * 0.5, 0.0, 0.0], [pier, h, d]));
+    }
+    v.push(blk(Tool::Box, [0.0, h - head, 0.0], [gap, head, d]));
+    let top = if u.style == Style::Gothic { Tool::GothicTop } else { Tool::ArchTop };
+    v.push(blk(top, [0.0, h - head - rise, 0.0], [gap, rise, d]));
+    if grand {
+        // Gilded mouldings and a centrepiece.
+        let gold = Finish { kind: FinishKind::Painted, color: [204, 168, 80] };
+        let mut g = |x: f32, y: f32, size: [f32; 3]| {
+            let mut b = blk(Tool::Box, [x, y, 0.0], size);
+            b.finish = Some(gold);
+            v.push(b);
+        };
+        let m = (pier * 0.14).max(0.04);
+        for s in [-1.0, 1.0] {
+            g(s * (gap * 0.5 + m * 0.5 - 0.012), 0.0, [m, h - head - rise, d + 0.08]);
+            g(s * (w * 0.5 - m * 0.5 + 0.012), 0.0, [m, h, d + 0.08]);
+            g(s * (w - pier) * 0.5, 0.0, [pier + 0.06, pier * 0.5, d + 0.12]);
+        }
+        g(0.0, h - m + 0.012, [w + 0.06, m, d + 0.12]);
+        g(0.0, h - head * 0.5, [gap, m * 0.6, d + 0.08]);
+        g(0.0, h - head, [pier * 1.2, head * 0.9, d + 0.16]);
+    }
+}
+
+/// Pilasters, pedestals and posts.
+fn column(v: &mut Vec<Block>, u: &Unit) {
+    let (w, d, h) = (u.w, u.d, u.h);
+    match u.style {
+        Style::Post => v.push(blk(Tool::Box, [0.0; 3], [w, h, d])),
+        Style::Pedestal => {
+            let b = (h * 0.14).min(0.16);
+            v.push(blk(Tool::Box, [0.0; 3], [w, b, d]));
+            v.push(blk(Tool::Box, [0.0, b, 0.0], [w * 0.8, h - 2.0 * b, d * 0.8]));
+            v.push(blk(Tool::Box, [0.0, h - b, 0.0], [w, b, d]));
+        }
+        _ => {
+            let b = (w * 0.4).min(h * 0.08);
+            v.push(blk(Tool::Box, [0.0; 3], [w, b, d]));
+            v.push(blk(Tool::Box, [0.0, b, 0.0], [w * 0.78, h - 2.0 * b, d * 0.8]));
+            v.push(blk(Tool::Box, [0.0, h - b, 0.0], [w, b, d]));
+            for k in [-0.22, 0.0, 0.22] {
+                let mut f = blk(Tool::Box, [w * k, b * 1.3, d * 0.4], [w * 0.06, h - 2.6 * b, 0.04]);
+                f.finish = Some(darker(u.finish, 30));
+                v.push(f);
+            }
+        }
+    }
 }
 
 /// A hollow box: four walls (cut for doors and windows) and a top.
@@ -281,10 +482,10 @@ fn shell(v: &mut Vec<Block>, u: &Unit, h: f32) {
     let top_on = u.roof.is_none() && u.bevel <= 0.001 && !gone(Face::Top);
     let wall_h = if top_on { (h - t).max(0.02) } else { h };
     if !gone(Face::Front) {
-        wall(v, w, wall_h, t, 0.0, (d - t) * 0.5, &on(Face::Front));
+        wall(v, w, wall_h, t, 0.0, (d - t) * 0.5, &on(Face::Front), u.dado);
     }
     if !gone(Face::Back) {
-        wall(v, w, wall_h, t, 180.0, (d - t) * 0.5, &on(Face::Back));
+        wall(v, w, wall_h, t, 180.0, (d - t) * 0.5, &on(Face::Back), u.dado);
     }
     // Side walls run between the front and back walls that are there.
     let z1 = d * 0.5 - if gone(Face::Front) { 0.0 } else { t };
@@ -307,7 +508,7 @@ fn shell(v: &mut Vec<Block>, u: &Unit, h: f32) {
             })
             .collect();
         let mut side = Vec::new();
-        wall(&mut side, len, wall_h, t, rot, (w - t) * 0.5, &os.iter().collect::<Vec<_>>());
+        wall(&mut side, len, wall_h, t, rot, (w - t) * 0.5, &os.iter().collect::<Vec<_>>(), u.dado);
         for b in side.iter_mut() {
             b.at[2] += mid;
         }
@@ -320,13 +521,28 @@ fn shell(v: &mut Vec<Block>, u: &Unit, h: f32) {
 
 /// One wall, `len` long, `h` high and `t` thick, standing `out` from the middle and facing
 /// `rot` (0 = front, 180 = back, -90 = left, 90 = right), with openings cut through it.
-fn wall(v: &mut Vec<Block>, len: f32, h: f32, t: f32, rot: f32, out: f32, openings: &[&Opening]) {
+fn wall(v: &mut Vec<Block>, len: f32, h: f32, t: f32, rot: f32, out: f32, openings: &[&Opening], dado: bool) {
     // A block at `u` along the wall and `y` up.
     let put = |tool: Tool, u: f32, y: f32, size: [f32; 3]| -> Block {
         let (x, z) = turn(u, out, rot);
         let mut b = blk(tool, [x, y, z], size);
         b.rot = rot;
         b
+    };
+    let pier = |v: &mut Vec<Block>, a: f32, b: f32| {
+        if b - a <= 0.002 {
+            return;
+        }
+        v.push(put(Tool::Box, (a + b) * 0.5, 0.0, [b - a, h, t]));
+        if dado {
+            // Panelling, with a rail along the top of it.
+            let top = 0.9f32.min(h * 0.45);
+            for (y, hh, d) in [(0.0, top, 0.03), (top, 0.06, 0.06), (0.0, 0.12, 0.05)] {
+                let mut k = put(Tool::Box, (a + b) * 0.5, y, [b - a, hh, t + d]);
+                k.finish = Some(TRIM);
+                v.push(k);
+            }
+        }
     };
     let mut os: Vec<&Opening> = openings.to_vec();
     os.sort_by(|a, b| a.x.total_cmp(&b.x));
@@ -338,9 +554,7 @@ fn wall(v: &mut Vec<Block>, len: f32, h: f32, t: f32, rot: f32, out: f32, openin
             continue;
         }
         let (uw, um) = (u1 - u0, (u0 + u1) * 0.5);
-        if u0 - cur > 0.002 {
-            v.push(put(Tool::Box, (cur + u0) * 0.5, 0.0, [u0 - cur, h, t]));
-        }
+        pier(v, cur, u0);
         cur = u1;
         let (y0, y1) = (o.sill.min(h), (o.sill + o.h).min(h));
         if y0 > 0.002 {
@@ -350,82 +564,131 @@ fn wall(v: &mut Vec<Block>, len: f32, h: f32, t: f32, rot: f32, out: f32, openin
             v.push(put(Tool::Box, um, y1, [uw, h - y1, t]));
         }
         // Rounded top: the arch panel fills the corners of the opening.
-        let rise = if o.arched { (uw * 0.5).min((y1 - y0) * 0.6) } else { 0.0 };
+        let rise = arch_rise(o, uw, y0, y1);
         if rise > 0.0 {
             v.push(put(Tool::ArchTop, um, y1 - rise, [uw, rise, t]));
         }
-        let clear = y1 - rise;
-        let mut f = 0.0;
-        if o.frame {
-            f = 0.05f32.min(uw * 0.12);
-            let deep = t + 0.04;
-            let mut trim = |u: f32, y: f32, size: [f32; 3]| {
-                let mut b = put(Tool::Box, u, y, size);
-                b.finish = Some(TRIM);
-                v.push(b);
-            };
-            for s in [-1.0, 1.0] {
-                trim(um + s * (uw - f) * 0.5, y0, [f, clear - y0, deep]);
-            }
-            if rise <= 0.0 {
-                trim(um, y1 - f, [uw - 2.0 * f, f, deep]);
-            }
-            if o.kind == OpeningKind::Window {
-                trim(um, y0, [uw - 2.0 * f, f, deep + 0.03]);
-            }
+        let (x, z) = turn(um, out, rot);
+        v.extend(moved(&infill(o, uw, y0, y1, t), x, 0.0, z, rot));
+    }
+    pier(v, cur, len * 0.5);
+}
+
+/// How much of the top of an opening is taken up by its rounded head.
+fn arch_rise(o: &Opening, w: f32, y0: f32, y1: f32) -> f32 {
+    if o.arched && o.kind != OpeningKind::Rose {
+        (w * 0.5).min((y1 - y0) * 0.6)
+    } else {
+        0.0
+    }
+}
+
+/// What goes in an opening `w` wide, from `y0` up to `y1`, in a wall `t` thick: the frame, the
+/// door, the glass, the drape. Flat, centred, facing +Z.
+pub(crate) fn infill(o: &Opening, w: f32, y0: f32, y1: f32, t: f32) -> Vec<Block> {
+    let mut v: Vec<Block> = Vec::new();
+    let rise = arch_rise(o, w, y0, y1);
+    let clear = y1 - rise;
+    let boxed = |x: f32, y: f32, z: f32, size: [f32; 3], f: Finish| {
+        let mut b = blk(Tool::Box, [x, y, z], size);
+        b.finish = Some(f);
+        b
+    };
+    if o.reveal > 0.005 {
+        // A lining behind the wall, so it looks as thick as a real one.
+        let (d, k) = (o.reveal, 0.03);
+        let z = -(t + d) * 0.5;
+        for s in [-1.0, 1.0] {
+            v.push(boxed(s * (w + k) * 0.5, y0, z, [k, y1 - y0, d], TRIM));
         }
-        let inner_w = uw - 2.0 * f;
-        let head = if rise > 0.0 { 0.0 } else { f };
-        match o.kind {
-            OpeningKind::Door => {
-                let leaf_h = (clear - head - y0 - 0.01).max(0.05);
-                let lt = 0.04f32.min(t.max(0.02));
-                let n = if o.double { 2 } else { 1 };
-                let lw = (inner_w / n as f32 - 0.006).max(0.02);
-                for k in 0..n {
-                    let side: i8 = if k == 0 { -1 } else { 1 };
-                    let s = side as f32;
-                    let lu = if n == 1 { um } else { um + s * inner_w * 0.25 };
-                    let label = if n == 1 { "Door" } else if k == 0 { "Left door" } else { "Right door" };
-                    let mut leaf = put(Tool::Box, lu, y0 + 0.005, [lw, leaf_h, lt]);
-                    leaf.finish = Some(o.finish.unwrap_or(DOOR));
-                    leaf.swing = Some(Swing { side, open_deg: o.open_deg, label: label.into(), pivot: None });
-                    v.push(leaf);
-                    // The handle swings with the leaf.
-                    let du = -s * (lw * 0.5 - 0.07f32.min(lw * 0.2));
-                    let mut handle = put(Tool::Box, lu + du, y0 + (leaf_h * 0.5).min(1.0), [0.03, 0.1f32.min(leaf_h * 0.1), lt + 0.08]);
-                    handle.finish = Some(BRASS);
-                    handle.swing = Some(Swing { side, open_deg: o.open_deg, label: label.into(), pivot: Some([s * lw * 0.5 - du, 0.0, 0.0]) });
-                    v.push(handle);
-                }
-            }
-            OpeningKind::Window => {
-                let (gy, gh) = (y0 + f, (clear - y0 - f - head).max(0.02));
-                let mut g = put(Tool::Box, um, gy, [inner_w, gh, 0.012]);
-                g.finish = Some(o.finish.filter(|x| x.kind == FinishKind::Glass).unwrap_or(Finish::of(FinishKind::Glass)));
-                v.push(g);
-                let bar = 0.025f32.min(inner_w * 0.1);
-                for (by, bw, bh) in [(gy, bar, gh), (gy + gh * 0.5 - bar * 0.5, inner_w, bar)] {
-                    let mut b = put(Tool::Box, um, by, [bw, bh, 0.03]);
-                    b.finish = Some(TRIM);
-                    v.push(b);
-                }
-            }
-            OpeningKind::Curtain => {
-                let n = ((inner_w / 0.1).ceil() as usize).clamp(2, 40);
-                let p = inner_w / n as f32;
-                for k in 0..n {
-                    let mut b = put(Tool::Cylinder, um - inner_w * 0.5 + p * (k as f32 + 0.5), y0, [p * 1.1, y1 - y0, p * 0.8]);
-                    b.finish = Some(o.finish.unwrap_or(Finish::of(FinishKind::Curtain)));
-                    v.push(b);
-                }
-            }
-            OpeningKind::Doorway | OpeningKind::Cutout => {}
+        v.push(boxed(0.0, y1, z, [w + 2.0 * k, k, d], TRIM));
+        if y0 > 0.05 {
+            v.push(boxed(0.0, y0 - k, z, [w + 2.0 * k, k, d], TRIM));
         }
     }
-    if len * 0.5 - cur > 0.002 {
-        v.push(put(Tool::Box, (cur + len * 0.5) * 0.5, 0.0, [len * 0.5 - cur, h, t]));
+    if o.kind == OpeningKind::Rose {
+        let hh = y1 - y0;
+        v.push(blk(Tool::RoundHole, [0.0, y0, 0.0], [w, hh, t]));
+        let glass = o.finish.unwrap_or(Finish { kind: FinishKind::Glass, color: [150, 170, 214] });
+        v.push(boxed(0.0, y0 + hh * 0.03, 0.0, [w * 0.94, hh * 0.94, 0.012], Finish { kind: FinishKind::Glass, ..glass }));
+        // Tracery: spokes and a small ring of stone in the middle.
+        let bar = (w * 0.05).clamp(0.02, 0.07);
+        v.push(boxed(0.0, y0 + hh * 0.03, 0.0, [bar, hh * 0.94, 0.04], TRIM));
+        v.push(boxed(0.0, y0 + (hh - bar) * 0.5, 0.0, [w * 0.94, bar, 0.04], TRIM));
+        for r in [90.0, -90.0] {
+            let mut s = blk(Tool::Slant((bar * 1.4 / (hh * 0.68)).min(0.5)), [0.0, y0 + hh * 0.16, 0.0], [0.035, hh * 0.68, w * 0.68]);
+            s.rot = r;
+            s.finish = Some(TRIM);
+            v.push(s);
+        }
+        let mut hub = blk(Tool::RoundHole, [0.0, y0 + hh * 0.36, 0.0], [w * 0.28, hh * 0.28, 0.05]);
+        hub.finish = Some(TRIM);
+        v.push(hub);
+        return v;
     }
+    let mut f = 0.0;
+    if o.frame {
+        f = 0.05f32.min(w * 0.12);
+        let deep = t + 0.04;
+        for s in [-1.0, 1.0] {
+            v.push(boxed(s * (w - f) * 0.5, y0, 0.0, [f, clear - y0, deep], TRIM));
+        }
+        if rise <= 0.0 {
+            v.push(boxed(0.0, y1 - f, 0.0, [w - 2.0 * f, f, deep], TRIM));
+        }
+        if matches!(o.kind, OpeningKind::Window) {
+            v.push(boxed(0.0, y0, 0.0, [w - 2.0 * f, f, deep + 0.03], TRIM));
+        }
+    }
+    if o.shutters {
+        for s in [-1.0, 1.0] {
+            let sw = w * 0.5;
+            v.push(boxed(s * (w + sw) * 0.5, y0, t * 0.5 + 0.02, [sw - 0.02, y1 - y0, 0.03], o.finish.unwrap_or(DOOR)));
+            for i in 0..5 {
+                v.push(boxed(s * (w + sw) * 0.5, y0 + (y1 - y0) * (0.08 + 0.18 * i as f32), t * 0.5 + 0.04, [sw - 0.1, (y1 - y0) * 0.1, 0.012], darker(o.finish.unwrap_or(DOOR), 20)));
+            }
+        }
+    }
+    let inner_w = w - 2.0 * f;
+    let head = if rise > 0.0 { 0.0 } else { f };
+    match o.kind {
+        OpeningKind::Door => {
+            let leaf_h = (clear - head - y0 - 0.01).max(0.05);
+            let lt = 0.04f32.min(t.max(0.02));
+            let n = if o.double { 2 } else { 1 };
+            let lw = (inner_w / n as f32 - 0.006).max(0.02);
+            for k in 0..n {
+                let side: i8 = if k == 0 { -1 } else { 1 };
+                let s = side as f32;
+                let lu = if n == 1 { 0.0 } else { s * inner_w * 0.25 };
+                let label = if n == 1 { "Door" } else if k == 0 { "Left door" } else { "Right door" };
+                let mut leaf = boxed(lu, y0 + 0.005, 0.0, [lw, leaf_h, lt], o.finish.unwrap_or(DOOR));
+                leaf.swing = Some(Swing { side, open_deg: o.open_deg, label: label.into(), pivot: None });
+                v.push(leaf);
+                // The handle swings with the leaf.
+                let du = -s * (lw * 0.5 - 0.07f32.min(lw * 0.2));
+                let mut handle = boxed(lu + du, y0 + (leaf_h * 0.5).min(1.0), 0.0, [0.03, 0.1f32.min(leaf_h * 0.1), lt + 0.08], BRASS);
+                handle.swing = Some(Swing { side, open_deg: o.open_deg, label: label.into(), pivot: Some([s * lw * 0.5 - du, 0.0, 0.0]) });
+                v.push(handle);
+            }
+        }
+        OpeningKind::Window => {
+            // Right up into a rounded top: the panel above hides the corners.
+            let (gy, gh) = (y0 + f, (if rise > 0.0 { y1 } else { clear } - y0 - f - head).max(0.02));
+            v.push(boxed(0.0, gy, 0.0, [inner_w, gh, 0.012], o.finish.filter(|x| x.kind == FinishKind::Glass).unwrap_or(Finish::of(FinishKind::Glass))));
+            let bar = 0.025f32.min(inner_w * 0.1);
+            for (by, bw, bh) in [(gy, bar, gh), (gy + gh * 0.5 - bar * 0.5, inner_w, bar)] {
+                v.push(boxed(0.0, by, 0.0, [bw, bh, 0.03], TRIM));
+            }
+        }
+        OpeningKind::Curtain => {
+            let mut b = blk(Tool::Drape((inner_w * 6.0).max(2.0)), [0.0, y0, 0.0], [inner_w, y1 - y0, 0.12]);
+            b.finish = Some(o.finish.unwrap_or(Finish::of(FinishKind::Curtain)));
+            v.push(b);
+        }
+        OpeningKind::Doorway | OpeningKind::Cutout | OpeningKind::Rose => {}
+    }
+    v
 }
 
 fn roof(v: &mut Vec<Block>, w: f32, d: f32, y: f32, r: &Roof, base: Base) {

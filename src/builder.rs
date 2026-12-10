@@ -17,7 +17,7 @@ impl App {
             category: "Custom".into(),
             material: Material::PaintedWood,
             color: [176, 150, 120],
-            parts: vec![Part { shape: Shape::Box, offset: [0.0, 0.0, 0.0], size: [1.2, 0.9, 0.6], rot: 0.0, color: None, material: None, hinge: None }],
+            parts: vec![Part { shape: Shape::Box, offset: [0.0, 0.0, 0.0], size: [1.2, 0.9, 0.6], rot: 0.0, color: None, material: None, hinge: None, opacity: 1.0, glow: 0.0 }],
             template: None,
             recipe: None,
         });
@@ -101,11 +101,13 @@ impl App {
                         color: None,
                         material: None,
                         hinge: Some(Hinge { side, open_deg: 0.0, outwards: true, max_deg: 110.0, label: label.into(), pivot: None }),
+                        opacity: 1.0,
+                        glow: 0.0,
                     });
                 }
                 if let Some((shape, size, rot)) = add_part {
                     let n = b.item.parts.len() as f32;
-                    b.item.parts.push(Part { shape, offset: [n * 0.3, 0.0, 0.0], size, rot, color: None, material: None, hinge: None });
+                    b.item.parts.push(Part { shape, offset: [n * 0.3, 0.0, 0.0], size, rot, color: None, material: None, hinge: None, opacity: 1.0, glow: 0.0 });
                 }
                 ui.separator();
                 let mut remove = None;
@@ -115,7 +117,7 @@ impl App {
                     for (i, p) in b.item.parts.iter_mut().enumerate() {
                         egui::CollapsingHeader::new(format!("{}. {}", i + 1, p.shape.label())).id_salt(("part", i)).default_open(i == last).show(ui, |ui| {
                             egui::ComboBox::from_id_salt(("shape", i)).selected_text(p.shape.label()).show_ui(ui, |ui| {
-                                for s in [Shape::Box, Shape::Cylinder, Shape::Cone, Shape::Sphere, Shape::Ramp, Shape::Stairs(4), Shape::ArchTop, Shape::Gable, Shape::GableShell(0.88), Shape::Hip(0.5), Shape::Bevel(0.8, 0.8)] {
+                                for s in [Shape::Box, Shape::Cylinder, Shape::Cone, Shape::Sphere, Shape::Ramp, Shape::Stairs(4), Shape::ArchTop, Shape::Gable, Shape::GableShell(0.88), Shape::Hip(0.5), Shape::Bevel(0.8, 0.8), Shape::Arc(0.95, 90.0), Shape::Dome(360.0), Shape::Vault(0.9), Shape::Taper(0.6), Shape::Roll, Shape::Drape(8.0), Shape::Leaves(120, 1), Shape::Rock(1)] {
                                     let is = std::mem::discriminant(&p.shape) == std::mem::discriminant(&s);
                                     if ui.selectable_label(is, s.label()).clicked() {
                                         p.shape = s;

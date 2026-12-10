@@ -6,7 +6,7 @@
 
 use crate::panels::*;
 use egui::{Color32, RichText, Ui};
-use stagecraft_objectgen::{Base, Face, Finish, FinishKind, Opening, OpeningKind, Place, Recipe, Roof, RoofKind, Unit};
+use stagecraft_objectgen::{Base, Face, Finish, FinishKind, Opening, OpeningKind, Place, Recipe, Roof, RoofKind, Style, Tag, Unit};
 
 const GREY: Color32 = Color32::from_rgb(150, 150, 150);
 
@@ -59,7 +59,11 @@ fn opening_edit(ui: &mut Ui, o: &mut Opening, wall: bool, feet: bool) -> (bool, 
         if o.kind == OpeningKind::Door {
             c |= ui.checkbox(&mut o.double, "double").changed();
         }
+        if o.kind == OpeningKind::Window {
+            c |= ui.checkbox(&mut o.shutters, "shutters").changed();
+        }
     });
+    c |= len_edit(ui, "   Lining depth (reveal)", &mut o.reveal, feet, 0.0, 1.5);
     if o.kind == OpeningKind::Door {
         c |= ui.add(egui::Slider::new(&mut o.open_deg, 0.0..=110.0).suffix("°").text("standing open")).changed();
     }
@@ -85,7 +89,7 @@ fn roof_edit(ui: &mut Ui, u: &mut Unit, feet: bool) -> bool {
                 c = true;
             }
             for k in RoofKind::ALL {
-                if u.base.is_round() != (k == RoofKind::Cone) && k != RoofKind::Flat {
+                if (u.base.is_round() || u.base == Base::CurvedWall) != (k == RoofKind::Cone) && k != RoofKind::Flat {
                     continue;
                 }
                 if ui.selectable_label(u.roof.as_ref().map(|r| r.kind == k).unwrap_or(false), k.label()).clicked() {
@@ -121,6 +125,75 @@ fn roof_edit(ui: &mut Ui, u: &mut Unit, feet: bool) -> bool {
     c
 }
 
+/// Settings only some things have: variety, curve, leaves, folds, see-through-ness, height…
+fn scenic_edit(ui: &mut Ui, u: &mut Unit, feet: bool) -> bool {
+    let mut c = false;
+    let styles = Style::of(u.base);
+    if styles.len() > 1 {
+        ui.horizontal(|ui| {
+            ui.label("Kind");
+            egui::ComboBox::from_id_salt("style").width(150.0).selected_text(u.style.label()).show_ui(ui, |ui| {
+                for s in styles {
+                    if ui.selectable_label(u.style == *s, s.label()).clicked() {
+                        u.restyle(*s);
+                        c = true;
+                    }
+                }
+            });
+        });
+    }
+    if u.base.bends() {
+        let spiral = u.base == Base::SpiralStairs;
+        let always = matches!(u.base, Base::CurvedWall | Base::SCurve | Base::CurvedPlatform | Base::CurvedStairs);
+        let range = if spiral { 90.0..=1080.0 } else if always { 10.0..=360.0 } else { 0.0..=360.0 };
+        c |= ui.add(egui::Slider::new(&mut u.arc, range).suffix("°").fixed_decimals(0).text("how far round")).on_hover_text("90° is a quarter circle, 180° half, 360° all the way round").changed();
+        if u.arc > 0.5 && !spiral && u.base != Base::SCurve {
+            let mut r = u.bend_radius();
+            if len_edit(ui, "Radius", &mut r, feet, 0.2, 60.0) {
+                u.set_bend_radius(r);
+                c = true;
+            }
+            if u.base != Base::CurvedStairs {
+                c |= ui.checkbox(&mut u.convex, "bulges towards the audience").changed();
+            }
+        }
+    }
+    let leafy = u.base.tag() == Tag::Nature && !matches!(u.base, Base::Rock | Base::Cliff | Base::Stump | Base::Log);
+    if leafy {
+        c |= ui.add(egui::Slider::new(&mut u.density, 0.2..=2.5).fixed_decimals(1).text("how leafy")).changed();
+    }
+    if u.base.tag() == Tag::Nature && ui.button("🎲 Another one").on_hover_text("Grow it a little differently").clicked() {
+        u.seed = u.seed.wrapping_add(7919);
+        c = true;
+    }
+    if u.style == Style::Stars {
+        c |= ui.add(egui::Slider::new(&mut u.density, 0.2..=3.0).fixed_decimals(1).text("how many stars")).changed();
+    }
+    if matches!(u.base, Base::Curtain | Base::Border) {
+        c |= ui.add(egui::Slider::new(&mut u.pleats, 0.0..=2.5).fixed_decimals(1).text("how full the folds are")).changed();
+    }
+    if u.base.tag() == Tag::SoftGoods && u.base != Base::Batten {
+        let mut see = (1.0 - u.opacity) * 100.0;
+        if ui.add(egui::Slider::new(&mut see, 0.0..=90.0).suffix("%").fixed_decimals(0).text("see-through")).changed() {
+            u.opacity = 1.0 - see / 100.0;
+            c = true;
+        }
+    }
+    if u.base.tag() == Tag::SoftGoods || u.hang > 0.0 || matches!(u.base, Base::Truss | Base::Beam | Base::HangingFoliage) {
+        c |= len_edit(ui, "Height off the stage", &mut u.hang, feet, 0.0, 20.0);
+    }
+    if matches!(u.base, Base::Stairs | Base::CurvedStairs | Base::SpiralStairs) {
+        c |= ui.checkbox(&mut u.rail, "handrails").changed();
+    }
+    if u.base.has_walls() {
+        ui.horizontal(|ui| {
+            c |= ui.checkbox(&mut u.dado, "wainscoting").changed();
+            c |= ui.checkbox(&mut u.cornice, "cornice").changed();
+        });
+    }
+    c
+}
+
 fn unit_edit(ui: &mut Ui, u: &mut Unit, first: bool, feet: bool) -> (bool, bool) {
     let (mut c, mut remove) = (false, false);
     if !first {
@@ -141,12 +214,13 @@ fn unit_edit(ui: &mut Ui, u: &mut Unit, first: bool, feet: bool) -> (bool, bool)
         }
     } else {
         c |= len_edit(ui, "Width", &mut u.w, feet, 0.05, 30.0);
-        c |= len_edit(ui, if matches!(u.base, Base::Wall | Base::Arch | Base::Frame) { "Thickness" } else { "Depth" }, &mut u.d, feet, 0.01, 30.0);
+        c |= len_edit(ui, if u.base == Base::CurvedStairs { "Outside radius" } else if u.base.is_thin() { "Thickness" } else { "Depth" }, &mut u.d, feet, 0.01, 30.0);
     }
     c |= len_edit(ui, "Height", &mut u.h, feet, 0.05, 30.0);
-    if u.base == Base::Stairs {
+    if u.base == Base::Stairs || u.base.leads_round() {
         c |= ui.add(egui::Slider::new(&mut u.treads, 1..=30).text("treads")).changed();
     }
+    c |= scenic_edit(ui, u, feet);
     c |= ui.add(egui::Slider::new(&mut u.count, 1..=12).text("how many")).changed();
     if u.base == Base::Box {
         ui.horizontal_wrapped(|ui| {
@@ -172,7 +246,7 @@ fn unit_edit(ui: &mut Ui, u: &mut Unit, first: bool, feet: bool) -> (bool, bool)
     c |= finish_edit(ui, "fin", "Finish", &mut u.finish);
     if u.base.has_walls() {
         ui.add_space(3.0);
-        let wall = u.base == Base::Wall;
+        let wall = u.base.is_wall();
         let mut gone = None;
         for (i, o) in u.openings.iter_mut().enumerate() {
             ui.push_id(("open", i), |ui| {
@@ -197,7 +271,7 @@ fn unit_edit(ui: &mut Ui, u: &mut Unit, first: bool, feet: bool) -> (bool, bool)
             }
         });
     }
-    if u.base.takes_roof() {
+    if u.base.takes_roof() && (u.base != Base::CurvedWall || u.arc >= 300.0) {
         c |= roof_edit(ui, u, feet);
     }
     (c, remove)
@@ -231,11 +305,13 @@ pub fn recipe_editor(ui: &mut Ui, r: &mut Recipe, feet: bool) -> bool {
     }
     ui.horizontal(|ui| {
         ui.menu_button("+ Add a part", |ui| {
-            for b in Base::ALL {
+            for tag in Tag::ALL {
+                ui.menu_button(tag.label(), |ui| {
+            for b in Base::ALL.into_iter().filter(|b| b.tag() == tag) {
                 if ui.button(b.label()).clicked() {
                     let mut u = Unit::new(b);
-                    if matches!(b, Base::Stairs | Base::Ramp) {
-                        u.place = Place::Front;
+                    u.place = u.usual_place(r.units[0].base);
+                    if b.leads() {
                         if r.units[0].h <= 3.0 {
                             u.h = r.units[0].h;
                             u.treads = (u.h / 0.18).round().max(1.0) as u32;
@@ -246,6 +322,8 @@ pub fn recipe_editor(ui: &mut Ui, r: &mut Recipe, feet: bool) -> bool {
                     c = true;
                     ui.close();
                 }
+            }
+                });
             }
         });
         ui.label(RichText::new("stairs, a column on top, another wall…").size(11.0).color(GREY));

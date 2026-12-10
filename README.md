@@ -60,8 +60,10 @@ Free and open-source software under the GNU GPL v3.
   computer's own audio (no network or other software); **Add Sound Cue** (button, Ctrl+Shift+A or
   drag-and-drop) adds cues while rehearsing or during the show.
 - **Text to Object (offline)** – type *"a box 1m x 2m with a door in the front and a house style
-  triangular roof"* and Stagecraft builds it from its own tools, keeps it in the Object Library
-  with a picture, and puts it on the stage. Every object has an editable recipe; a **Build
+  triangular roof"*, *"curved wall 4m wide 3m tall with a 90 degree arc and arched doorway"*,
+  *"pleated red velour curtain 6m wide"* or *"oak tree 3.5m tall"* and Stagecraft builds it from
+  its own tools, keeps it in the Object Library with a picture, and puts it on the stage. More
+  than 120 kinds of walls, curves, backdrops, plants, stairs, arches and furniture. Every object has an editable recipe; a **Build
   Keywords** guide lists every word it understands. No internet, no AI service.
 - **Handles, undo and redo** – move, turn and push-pull the selected piece in the 3D view;
   Ctrl+Z / Ctrl+Y for every change to the set.

@@ -27,6 +27,7 @@ mod midi;
 mod net;
 mod osc;
 mod mesh;
+mod mesh_scenic;
 mod model;
 mod panels;
 mod patch;

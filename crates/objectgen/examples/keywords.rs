@@ -4,14 +4,14 @@
 //! Prints the Build Keywords Reference for docs/manual/manual.txt:
 //! `cargo run -p stagecraft-objectgen --example keywords`
 
-use stagecraft_objectgen::keywords::{CATEGORIES, EXAMPLES};
+use stagecraft_objectgen::keywords::{categories, EXAMPLES};
 
 fn main() {
-    for c in CATEGORIES {
+    for c in categories() {
         println!("## {}\n\n{}\n", c.title, c.intro);
-        println!("| Keyword | What it does | Example |");
-        for k in c.words {
-            println!("| {} | {} | {} |", k.word, k.what, k.example);
+        println!("| Words | What it does | Example |");
+        for k in &c.words {
+            println!("| {} | {} | {} |", k.all_words(), k.what, k.example);
         }
         println!();
     }

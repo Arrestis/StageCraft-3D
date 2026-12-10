@@ -4,6 +4,8 @@
 //! What has been understood so far while a description is read: parts, doors and roofs, and
 //! the describing words that belong to each.
 
+use crate::kinds::{Base, Style};
+use crate::lexicon::{Term, TERMS};
 use crate::recipe::*;
 use crate::vocab::{Dim, Flag};
 
@@ -24,6 +26,7 @@ pub enum Mod {
     Place(Place),
     /// Leave these sides out.
     OpenFaces(Vec<Face>),
+    Style(Style),
 }
 
 #[derive(Clone, Default)]
@@ -39,7 +42,7 @@ impl Look {
     }
     /// The finish asked for, starting from the usual one.
     pub fn finish(&self, usual: Finish) -> Finish {
-        let keeps_kind = matches!(usual.kind, FinishKind::Timber | FinishKind::Wood | FinishKind::Curtain);
+        let keeps_kind = matches!(usual.kind, FinishKind::Timber | FinishKind::Wood | FinishKind::Curtain | FinishKind::Velour | FinishKind::Canvas | FinishKind::Fabric | FinishKind::Foliage | FinishKind::Bark);
         let kind = self.mat.unwrap_or(if self.color.is_some() && !keeps_kind { FinishKind::Painted } else { usual.kind });
         let mut c = self.color.unwrap_or(if self.mat.is_some() { kind.color() } else { usual.color });
         if self.shade < 0 {
@@ -74,12 +77,13 @@ pub struct DOpen {
     pub arched: bool,
     pub frame: Option<bool>,
     pub ajar: bool,
+    pub shutters: bool,
     pub look: Look,
 }
 
 impl DOpen {
     pub fn new(kind: OpeningKind) -> DOpen {
-        DOpen { kind, count: 1, sizes: Sizes::default(), faces: Vec::new(), x: None, double: false, arched: false, frame: None, ajar: false, look: Look::default() }
+        DOpen { kind, count: 1, sizes: Sizes::default(), faces: Vec::new(), x: None, double: false, arched: false, frame: None, ajar: false, shutters: false, look: Look::default() }
     }
 }
 
@@ -92,6 +96,7 @@ pub struct DRoof {
 }
 
 pub struct DUnit {
+    pub term: &'static Term,
     pub base: Base,
     pub label: String,
     pub count: u32,
@@ -105,15 +110,32 @@ pub struct DUnit {
     pub no_roof: bool,
     pub places: Vec<Place>,
     pub treads: Option<u32>,
+    pub style: Option<Style>,
+    pub curved: bool,
+    pub convex: bool,
+    pub round: bool,
+    pub pleated: bool,
+    pub sheer: bool,
+    pub wide_top: bool,
+    pub dado: bool,
+    pub cornice: bool,
+    pub rail: bool,
+    pub density: f32,
+    /// "big", "tall", "wide"…: how much to grow the usual width, depth and height.
+    pub grow: [f32; 3],
+    /// An angle that didn't say what it's for.
+    pub deg: Option<f32>,
     /// "open front and back": later bare sides are left out too.
     opening_sides: bool,
 }
 
 impl DUnit {
-    pub fn new(base: Base, label: &str) -> DUnit {
+    pub fn new(term: usize) -> DUnit {
+        let term = &TERMS[term];
         DUnit {
-            base,
-            label: label.into(),
+            term,
+            base: term.base,
+            label: term.label.into(),
             count: 1,
             sizes: Sizes::default(),
             look: Look::default(),
@@ -125,6 +147,19 @@ impl DUnit {
             no_roof: false,
             places: Vec::new(),
             treads: None,
+            style: None,
+            curved: false,
+            convex: term.style == Style::Bay,
+            round: false,
+            pleated: false,
+            sheer: false,
+            wide_top: false,
+            dado: false,
+            cornice: false,
+            rail: false,
+            density: 1.0,
+            grow: [1.0; 3],
+            deg: None,
             opening_sides: false,
         }
     }
@@ -144,6 +179,8 @@ pub enum Target {
 
 pub struct Draft {
     pub units: Vec<DUnit>,
+    /// Where on the stage it was asked for: left/right and down/upstage.
+    pub spot: Option<(i8, i8)>,
     /// What describing words belong to now.
     pub cur: Target,
     /// Describing words waiting for their noun.
@@ -152,10 +189,10 @@ pub struct Draft {
 
 impl Draft {
     pub fn new() -> Draft {
-        Draft { units: Vec::new(), cur: Target::None, pend: Vec::new() }
+        Draft { units: Vec::new(), spot: None, cur: Target::None, pend: Vec::new() }
     }
-    pub fn start(&mut self, base: Base, label: &str) {
-        self.units.push(DUnit::new(base, label));
+    pub fn start(&mut self, term: usize) {
+        self.units.push(DUnit::new(term));
         self.cur = Target::Unit(self.units.len() - 1);
     }
     /// Cut a new opening into a part.
@@ -175,8 +212,12 @@ impl Draft {
         if let Some(i) = self.units.iter().rposition(|u| u.base.has_walls()) {
             return i;
         }
+        // A round tower can have a door cut in it too.
+        if let Some(i) = self.units.iter().rposition(|u| u.base == Base::Cylinder) {
+            return i;
+        }
         if self.units.is_empty() {
-            self.units.push(DUnit::new(Base::Wall, "Flat"));
+            self.units.push(DUnit::new(crate::lexicon::find("flat").unwrap_or(0)));
         }
         self.units.len() - 1
     }
@@ -212,7 +253,9 @@ impl Draft {
                     }
                     Mod::X(x) => o.x = Some(x),
                     Mod::Flag(Flag::Double) => o.double = true,
-                    Mod::Flag(Flag::Arched) => o.arched = true,
+                    Mod::Flag(Flag::Arched) | Mod::Style(Style::Gothic | Style::Ellipse | Style::Round) => o.arched = true,
+                    Mod::Flag(Flag::Round) if matches!(o.kind, OpeningKind::Window | OpeningKind::Cutout) => o.kind = OpeningKind::Rose,
+                    Mod::Flag(Flag::Round | Flag::Wide | Flag::Tall | Flag::Small | Flag::Large) => {}
                     Mod::Flag(Flag::Frame) => o.frame = Some(true),
                     Mod::Flag(Flag::NoFrame) => o.frame = Some(false),
                     Mod::Flag(Flag::Ajar) => o.ajar = true,
@@ -232,7 +275,7 @@ impl Draft {
                     Mod::Roof(k) => r.kind = Some(k),
                     Mod::Flag(Flag::Steep) => r.pitch = Some(55.0),
                     Mod::Flag(Flag::Low) => r.pitch = Some(22.0),
-                    Mod::Faces(_) | Mod::Place(_) | Mod::X(_) | Mod::Count(_) => {}
+                    Mod::Faces(_) | Mod::Place(_) | Mod::X(_) | Mod::Count(_) | Mod::Flag(Flag::Small | Flag::Large | Flag::Tall | Flag::Wide | Flag::Round | Flag::Arched) => {}
                     other => self.apply_unit(other, i),
                 }
             }
@@ -246,6 +289,7 @@ impl Draft {
             Mod::Dim(Dim::Overhang, x) => u.roof.get_or_insert_with(Default::default).sizes.labelled.push((Dim::Overhang, x)),
             Mod::Dim(d, x) => u.sizes.labelled.push((d, x)),
             Mod::Deg(x) => {
+                u.deg = Some(x);
                 if let Some(r) = u.roof.as_mut() {
                     r.pitch = Some(x);
                 }
@@ -272,6 +316,28 @@ impl Draft {
             Mod::Flag(Flag::Solid) => u.hollow = Some(false),
             Mod::Flag(Flag::Bevel) => u.bevel = true,
             Mod::Flag(Flag::NoRoof) => u.no_roof = true,
+            Mod::Flag(Flag::Curved) => u.curved = true,
+            Mod::Flag(Flag::Convex) => (u.curved, u.convex) = (true, true),
+            Mod::Flag(Flag::Round) => u.round = true,
+            Mod::Flag(Flag::Pleated) => u.pleated = true,
+            Mod::Flag(Flag::Dense) => u.density = 1.6,
+            Mod::Flag(Flag::Sparse) => u.density = 0.5,
+            Mod::Flag(Flag::WideTop) => u.wide_top = true,
+            Mod::Flag(Flag::Sheer) => u.sheer = true,
+            Mod::Flag(Flag::Wainscot) => u.dado = true,
+            Mod::Flag(Flag::Cornice) => u.cornice = true,
+            Mod::Flag(Flag::Small) => u.grow = u.grow.map(|x| x * 0.7),
+            Mod::Flag(Flag::Large) => u.grow = u.grow.map(|x| x * 1.4),
+            Mod::Flag(Flag::Tall) => u.grow[1] *= 1.3,
+            Mod::Flag(Flag::Low) => u.grow[1] *= 0.7,
+            Mod::Flag(Flag::Wide) => u.grow[0] *= 1.3,
+            // "round arch" and "gothic arch" are said of the arch.
+            Mod::Flag(Flag::Arched) if u.base == Base::Arch => u.style = Some(Style::Round),
+            Mod::Style(s) => {
+                if Style::of(u.base).contains(&s) {
+                    u.style = Some(s);
+                }
+            }
             Mod::Faces(_) | Mod::Place(_) | Mod::X(_) | Mod::Flag(_) => {}
         }
     }

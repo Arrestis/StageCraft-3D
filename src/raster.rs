@@ -20,7 +20,12 @@ pub struct Mat {
     pub spec: f32,
     pub flags: u32,
     pub emissive: f32,
+    /// 1 = solid; lower lets what's behind show through, like gauze.
+    pub alpha: f32,
 }
+
+/// Which of a 4 x 4 patch of dots a see-through surface covers.
+const WEAVE: [f32; 16] = [0.03, 0.53, 0.16, 0.66, 0.78, 0.28, 0.91, 0.41, 0.22, 0.72, 0.09, 0.59, 0.97, 0.47, 0.84, 0.34];
 
 #[derive(Clone, Copy, Debug)]
 pub struct Tri {
@@ -143,6 +148,7 @@ impl Geo {
             spec,
             flags,
             emissive: 0.0,
+            alpha: 1.0,
         });
         (self.mats.len() - 1) as u32
     }
@@ -502,10 +508,11 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
             for &ti in &bins[bi] {
                 let t = &stris[ti as usize];
                 let (za, zb, zc) = (t.v[0].z, t.v[1].z, t.v[2].z);
+                let alpha = geo.mats[geo.tris[t.id as usize].mat as usize].alpha;
                 raster_tri(t, w, y0, y1, |x, y, b0, b1, b2| {
                     let z = za * b0 + zb * b1 + zc * b2;
                     let idx = (y - y0) * w + x;
-                    if z < dch[idx] {
+                    if z < dch[idx] && (alpha >= 1.0 || WEAVE[(y % 4) * 4 + x % 4] < alpha) {
                         dch[idx] = z;
                         tch[idx] = t.id;
                     }
@@ -562,6 +569,8 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
     let sel = st.selected;
     let flagged = &st.flagged;
     let is_flag = |o: u32| o != 0 && flagged.binary_search(&o).is_ok();
+    // See-through surfaces have no outline (it would be drawn round every thread).
+    let gauze_at = |i: usize| tri[i] != u32::MAX && mats[tris[tri[i] as usize].mat as usize].alpha < 1.0;
     let obj_at = |i: usize| -> u32 {
         let t = tri[i];
         if t == u32::MAX {
@@ -689,6 +698,9 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
                             break;
                         }
                         let t2 = &tris[tj as usize];
+                        if mats[t2.mat as usize].alpha < 1.0 {
+                            continue;
+                        }
                         if t2.obj != o {
                             edge = true;
                             break;
@@ -734,13 +746,18 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
                 let me_flag = is_flag(o);
                 let mut sel_edge = false;
                 let mut flag_edge = false;
+                let gauze = gauze_at(i);
                 for (dx, dy) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1), (2, 0), (0, 2), (-2, 0), (0, -2)] {
                     let nx = x as i32 + dx;
                     let ny = y as i32 + dy;
                     if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
                         continue;
                     }
-                    let on = obj_at(ny as usize * w + nx as usize);
+                    let ni = ny as usize * w + nx as usize;
+                    if gauze || gauze_at(ni) {
+                        continue;
+                    }
+                    let on = obj_at(ni);
                     if sel != 0 && ((on == sel) != me_sel) {
                         sel_edge = true;
                     }

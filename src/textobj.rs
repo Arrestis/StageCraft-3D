@@ -20,11 +20,12 @@ pub const CATEGORY: &str = "Generated / Custom Scenic";
 pub fn material(k: gen::FinishKind) -> Material {
     use gen::FinishKind as F;
     match k {
-        F::Wood | F::Timber => Material::Timber,
+        F::Wood | F::Timber | F::Bark => Material::Timber,
         F::Brick | F::Stone | F::Plaster => Material::Stone,
         F::Painted => Material::PaintedWood,
         F::Metal | F::Steel => Material::Metal,
-        F::Fabric | F::Curtain => Material::Fabric,
+        F::Fabric | F::Curtain | F::Canvas | F::Velour => Material::Fabric,
+        F::Foliage => Material::Foliage,
         F::Glass => Material::Glass,
     }
 }
@@ -43,6 +44,24 @@ fn part(b: &gen::Block) -> Part {
         gen::Tool::GableShell(k) => Shape::GableShell(k),
         gen::Tool::Hip(r) => Shape::Hip(r),
         gen::Tool::Bevel(x, z) => Shape::Bevel(x, z),
+        gen::Tool::Arc(i, s) => Shape::Arc(i, s),
+        gen::Tool::ArcArch(i, s) => Shape::ArcArch(i, s),
+        gen::Tool::Helix(i, s, t) => Shape::Helix(i, s, t),
+        gen::Tool::Dome(s) => Shape::Dome(s),
+        gen::Tool::Vault(k) => Shape::Vault(k),
+        gen::Tool::GothicTop => Shape::GothicTop,
+        gen::Tool::RoundHole => Shape::RoundHole,
+        gen::Tool::Taper(k) => Shape::Taper(k),
+        gen::Tool::Limb(a, b) => Shape::Limb(a, b),
+        gen::Tool::Roll => Shape::Roll,
+        gen::Tool::Slant(k) => Shape::Slant(k),
+        gen::Tool::Drape(n) => Shape::Drape(n),
+        gen::Tool::Swag(n) => Shape::Swag(n),
+        gen::Tool::Stars(n, s) => Shape::Stars(n, s),
+        gen::Tool::Leaves(n, s) => Shape::Leaves(n, s),
+        gen::Tool::LeafBox(n, s) => Shape::LeafBox(n, s),
+        gen::Tool::Blades(n, k) => Shape::Blades(n, k),
+        gen::Tool::Rock(s) => Shape::Rock(s),
     };
     Part {
         shape,
@@ -52,6 +71,8 @@ fn part(b: &gen::Block) -> Part {
         color: b.finish.map(|f| f.color),
         material: b.finish.map(|f| material(f.kind)),
         hinge: b.swing.as_ref().map(|s| Hinge { side: s.side, open_deg: s.open_deg, outwards: true, max_deg: 110.0, label: s.label.clone(), pivot: s.pivot }),
+        opacity: b.opacity,
+        glow: b.glow,
     }
 }
 
@@ -95,19 +116,53 @@ pub fn place(p: &mut Project, disp: &Display, it: &LibItem, at: Option<[f32; 2]>
     let id = p.next_id;
     p.next_id += 1;
     let mut piece = library::make_piece(it, id, [0.0, 0.0, 0.0]);
-    let [x, z] = at.unwrap_or_else(|| clear_spot(p, disp, &piece));
-    piece.pos = [x, 0.0, z];
+    // Borders and battens hang at their trim height; everything else stands on the deck.
+    let hang = it.recipe.as_ref().map(|r| r.hang()).unwrap_or(0.0);
+    piece.pos[1] = hang;
+    let [x, z] = at.unwrap_or_else(|| usual_spot(p, disp, &piece));
+    piece.pos = [x, hang, z];
     let cur = p.current.min(p.scenes.len() - 1);
     let pieces = &mut p.scenes[cur].state.pieces;
     pieces.push(piece);
     pieces.len() - 1
 }
 
-/// A spot on the stage where the piece doesn't run into anything: the nearest one to the
-/// middle with no warnings, or failing that the one with the fewest.
-pub fn clear_spot(p: &Project, disp: &Display, piece: &Piece) -> [f32; 2] {
+/// Where a new piece goes: cloths across the stage, other things in a clear spot near the
+/// middle (or near where the words asked for).
+pub fn usual_spot(p: &Project, disp: &Display, piece: &Piece) -> [f32; 2] {
     let v = &p.venue;
-    let (mx, mz) = (0.0, -v.stage_depth * 0.45);
+    let (hw, depth) = (v.pros_width * 0.5, v.stage_depth);
+    let first = piece.recipe.as_ref().and_then(|r| r.units.first()).map(|u| u.base);
+    let asked = piece.recipe.as_ref().and_then(|r| r.spot);
+    let half = piece.size[2] * 0.5;
+    let back = -(depth - half - 0.35).max(half);
+    match (first, asked) {
+        (Some(gen::Base::Backdrop | gen::Base::Cyc), None) => {
+            // In front of any cyclorama or drop already hanging at the back.
+            let st = &p.scenes[p.current.min(p.scenes.len() - 1)].state;
+            let hung = st.battens.iter().enumerate().filter(|(i, b)| {
+                let h = disp.batten_h.get(*i).copied().unwrap_or(b.height);
+                b.visible && matches!(b.kind, BattenKind::Cyclorama | BattenKind::Drop) && b.dist > depth * 0.5 && h - b.goods_h < 2.0
+            });
+            let z = hung.fold(back, |z, (_, b)| z.max(0.25 + half - b.dist));
+            return [0.0, z];
+        }
+        // Overhead, a little behind the curtain line.
+        (Some(gen::Base::Border | gen::Base::Batten), None) => return [0.0, -(depth * 0.2).max(half + 0.2)],
+        _ => {}
+    }
+    let near = match asked {
+        Some((x, z)) => [x as f32 * hw * 0.6, (-depth * (0.45 - 0.33 * z as f32)).clamp(back, -half)],
+        None => [0.0, -depth * 0.45],
+    };
+    clear_spot(p, disp, piece, near)
+}
+
+/// A spot on the stage where the piece doesn't run into anything: the nearest one to the
+/// point asked for with no warnings, or failing that the one with the fewest.
+pub fn clear_spot(p: &Project, disp: &Display, piece: &Piece, near: [f32; 2]) -> [f32; 2] {
+    let v = &p.venue;
+    let [mx, mz] = near;
     let hw = v.pros_width * 0.5;
     let step = 0.25;
     let mut spots: Vec<[f32; 2]> = Vec::new();
@@ -126,7 +181,7 @@ pub fn clear_spot(p: &Project, disp: &Display, piece: &Piece) -> [f32; 2] {
     let n = pieces.len() - 1;
     let mut best = (f32::MAX, [mx, mz]);
     for s in spots.iter().take(1500) {
-        trial.scenes[0].state.pieces[n].pos = [s[0], 0.0, s[1]];
+        trial.scenes[0].state.pieces[n].pos = [s[0], piece.pos[1], s[1]];
         let mut bad = 0.0;
         for w in checks::check(&trial, disp).iter().filter(|w| w.piece == n) {
             bad += if w.text.starts_with("Overlaps") || w.text.starts_with("Extends") || w.text.starts_with("Hangs") { 100.0 } else { 1.0 };
@@ -186,6 +241,10 @@ pub fn apply_recipe(p: &mut Piece, r: gen::Recipe) {
         p.material = it.material;
         p.color = it.color;
     }
+    // Hung higher or lower.
+    if let Some(old) = &p.recipe {
+        p.pos[1] = (p.pos[1] + r.hang() - old.hang()).max(0.0);
+    }
     p.recipe = Some(r);
 }
 
@@ -196,7 +255,9 @@ pub fn push_pull(start: &Piece, axis: usize, sign: f32, by: f32) -> Piece {
     let want = (start.size[axis] + by).clamp(0.03, 30.0);
     let grow = (want - start.size[axis]) / (start.size[axis] / start.base_size[axis].max(1e-3)).max(1e-3);
     let mut done = false;
-    if let Some(r) = &start.recipe {
+    // How deep a curve is comes from how far round it goes, so that way it just stretches.
+    let bent = |r: &gen::Recipe| axis == 2 && r.units.first().map(|u| u.arc > 0.5 && u.arc < 300.0 && u.base.is_thin()).unwrap_or(false);
+    if let Some(r) = start.recipe.as_ref().filter(|r| !bent(r)) {
         // Its recipe changes, so doors and roofs keep their shape.
         let mut r = r.clone();
         if let Some(u) = r.units.first_mut() {
@@ -210,7 +271,11 @@ pub fn push_pull(start: &Piece, axis: usize, sign: f32, by: f32) -> Piece {
                 }
                 1 => u.h = (u.h + grow).max(gen::MIN_SIZE),
                 _ => {
-                    u.d = (u.d + grow).max(0.02);
+                    if u.base == gen::Base::CurvedWall {
+                        u.w = (u.w + grow).max(gen::MIN_SIZE);
+                    } else {
+                        u.d = (u.d + grow).max(0.02);
+                    }
                     if u.base.is_round() {
                         u.w = u.d;
                     }
@@ -377,6 +442,78 @@ mod tests {
             let ids: std::collections::HashSet<u32> = p.scenes[0].state.pieces.iter().map(|q| q.id).collect();
             assert_eq!(ids.len(), p.scenes[0].state.pieces.len(), "{key}: ids stay unique");
         }
+    }
+
+    #[test]
+    fn cloths_go_where_cloths_go() {
+        for key in ["armidale_playhouse", "capitol_tamworth", "black_box"] {
+            let mut p = project(key);
+            p.scenes[0].state.pieces.clear();
+            let d = shown(&p);
+            let i = place(&mut p, &d, &item(&recipe("curved cyclorama backdrop 8m wide 5m tall")), None);
+            let cyc = p.scenes[0].state.pieces[i].clone();
+            assert!(cyc.pos[0] == 0.0 && cyc.pos[1] == 0.0, "{key}: across the middle, on the deck");
+            assert!(cyc.pos[2] - cyc.size[2] * 0.5 >= -p.venue.stage_depth - 0.01 && cyc.pos[2] < -p.venue.stage_depth * 0.3, "{key}: upstage, {:?}", cyc.pos);
+            // A border hangs at its trim height, and moves when that is changed.
+            let i = place(&mut p, &d, &item(&recipe("a border 8m wide hung at 4m")), None);
+            let b = &mut p.scenes[0].state.pieces[i];
+            assert_eq!((b.pos[0], b.pos[1]), (0.0, 4.0), "{key}");
+            let mut r = b.recipe.clone().unwrap();
+            r.units[0].hang = 5.0;
+            apply_recipe(b, r);
+            assert_eq!(b.pos[1], 5.0);
+            // "Upstage left" is further from the audience, on their right.
+            let i = place(&mut p, &d, &item(&recipe("a pine tree 2m tall upstage left")), None);
+            let t = &p.scenes[0].state.pieces[i];
+            assert!(t.pos[0] > 0.5 && t.pos[2] < -p.venue.stage_depth * 0.4, "{key}: {:?}", t.pos);
+        }
+    }
+
+    #[test]
+    fn every_example_makes_a_piece_that_can_be_drawn_and_saved() {
+        let mut p = project("armidale_playhouse");
+        let d = shown(&p);
+        for e in gen::keywords::EXAMPLES {
+            let it = item(&recipe(e));
+            let n = keep(&mut p, it.clone(), None);
+            let i = place(&mut p, &d, &it, None);
+            let q = &p.scenes[0].state.pieces[i];
+            let mut g = crate::raster::Geo::default();
+            piece_geo(&mut g, q, V3::ZERO, 0.0, OBJ_PIECE, false);
+            assert!(!g.tris.is_empty(), "{e}");
+            assert!(g.tris.len() < 60_000, "{e}: {} triangles is too slow", g.tris.len());
+            assert_eq!(p.custom_library[n].recipe.as_ref().unwrap().prompt, *e);
+        }
+        let tags: Vec<&str> = p.custom_library.iter().map(|x| x.recipe.as_ref().unwrap().tag().label()).collect();
+        for t in ["Architecture", "Curved Pieces", "Backdrops & Soft Goods", "Foliage & Nature", "Platforms & Stairs"] {
+            assert!(tags.contains(&t), "nothing tagged {t}");
+        }
+        let back: Project = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(back.custom_library, p.custom_library);
+    }
+
+    #[test]
+    fn things_can_stand_in_the_hollow_of_a_curve() {
+        let mut p = project("black_box");
+        p.scenes[0].state.pieces.clear();
+        let d = shown(&p);
+        place(&mut p, &d, &item(&recipe("a curved wall 4m wide 2.4m tall with a 180 degree arc")), Some([0.0, -3.0]));
+        let i = place(&mut p, &d, &item(&recipe("a cube 40cm")), Some([0.0, -3.0]));
+        let hits = |p: &Project| checks::check(p, &d).iter().any(|w| w.piece == i && w.text.starts_with("Overlaps"));
+        assert!(!hits(&p), "in the middle of it");
+        p.scenes[0].state.pieces[i].pos[2] = -3.95;
+        assert!(hits(&p), "stuck through it");
+    }
+
+    #[test]
+    fn curves_push_and_pull() {
+        let p = library::make_piece(&item(&recipe("a curved wall 4m wide 3m tall with a 90 degree arc")), 1, [0.0; 3]);
+        let q = push_pull(&p, 0, 1.0, 1.0);
+        let u = &q.recipe.as_ref().unwrap().units[0];
+        assert!((u.w - 5.0).abs() < 0.01 && u.arc == 90.0, "wider, just as curved");
+        assert!((q.size[0] - p.size[0] - 1.0).abs() < 0.05);
+        let t = push_pull(&p, 1, 1.0, 0.5);
+        assert!((t.size[1] - 3.5).abs() < 0.01);
     }
 
     #[test]

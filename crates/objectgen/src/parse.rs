@@ -10,6 +10,8 @@
 
 use crate::draft::{DOpen, Draft, Mod, Target};
 use crate::items::{items, It};
+use crate::kinds::{Base, Style};
+use crate::lexicon::{find, Cat, TERMS};
 use crate::recipe::*;
 use crate::shape::make_unit;
 use crate::vocab::{Dim, Flag, K};
@@ -54,7 +56,10 @@ pub fn parse(text: &str, opt: &ParseOptions) -> Result<Parsed, String> {
         return Err(if ignored.is_empty() { format!("That doesn't name anything to build yet. {hint}") } else { format!("I don't know how to build “{}”. {hint}", ignored.join(", ")) });
     }
     let mut notes = Vec::new();
-    let mut recipe = Recipe { prompt: text.trim().to_string(), name: String::new(), units: assemble(&draft, &mut notes) };
+    let mut recipe = Recipe { prompt: text.trim().to_string(), name: String::new(), spot: draft.spot, units: assemble(&draft, &mut notes) };
+    for (i, u) in recipe.units.iter_mut().enumerate() {
+        u.seed = seed(&recipe.prompt).wrapping_add(i as u32 * 7919);
+    }
     notes.extend(recipe.fit());
     // Several openings on one wall share it out.
     if draft.units.iter().flat_map(|u| &u.openings).all(|o| o.x.is_none()) {
@@ -64,12 +69,51 @@ pub fn parse(text: &str, opt: &ParseOptions) -> Result<Parsed, String> {
             }
         }
     }
-    for u in recipe.units.iter_mut().filter(|u| u.base == Base::Wall && u.openings.iter().all(|o| o.x == 0.0)) {
+    for u in recipe.units.iter_mut().filter(|u| u.base.is_wall() && u.openings.iter().all(|o| o.x == 0.0)) {
         u.spread_openings(Face::Front);
     }
     recipe.fit();
     recipe.name = recipe.auto_name();
     Ok(Parsed { recipe, ignored, notes })
+}
+
+/// A number that is always the same for the same words, so the same tree grows again.
+fn seed(s: &str) -> u32 {
+    s.bytes().fold(0x811C_9DC5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) & 0xFFFF
+}
+
+/// The number of a thing in the lexicon.
+fn term(word: &str) -> usize {
+    find(word).unwrap_or(0)
+}
+
+/// What two names side by side mean.
+enum Pair {
+    /// "ivy wall": the first is what the second is made of.
+    Finish(FinishKind),
+    /// "box wall": the second is the thing.
+    Second,
+    /// "cyclorama backdrop": the first says it all.
+    First,
+}
+
+fn pair(a: usize, b: usize) -> Pair {
+    let (x, y) = (&TERMS[a], &TERMS[b]);
+    if x.base == Base::Curtain && x.style == Style::Plain && y.cat != Cat::Drops {
+        return Pair::Finish(FinishKind::Curtain);
+    }
+    match (x.cat, y.cat) {
+        (Cat::Drops, Cat::Drops) if matches!(x.words[0], "backdrop" | "curtain") && y.style != Style::Plain => Pair::Second,
+        (Cat::Drops, Cat::Drops) | (Cat::Furniture, Cat::Furniture) => Pair::First,
+        (Cat::Nature, Cat::Nature) => Pair::First,
+        (Cat::Nature, _) if x.base == Base::Hedge => Pair::First,
+        (Cat::Nature, _) => Pair::Finish(match x.base {
+            Base::Rock | Base::Cliff => FinishKind::Stone,
+            Base::Log | Base::Stump => FinishKind::Timber,
+            _ => FinishKind::Foliage,
+        }),
+        (_, _) => Pair::Second,
+    }
 }
 
 struct Reader<'a> {
@@ -100,6 +144,23 @@ impl Reader<'_> {
         let touching = next.map(|n| its[i + 1..n].iter().all(|x| !matches!(x, It::Kw(K::Fill | K::The | K::Article | K::Face(_), _)))).unwrap_or(false);
         let mut mods: Vec<Mod> = Vec::new();
         let mut adjective = false;
+        // Two names side by side, like "ivy wall" or "cyclorama backdrop".
+        if let (It::Kw(K::Thing(a), _), Some(It::Kw(k, _))) = (&its[i], its.get(i + 1)) {
+            let what = match k {
+                K::Thing(b) => Some(pair(*a, *b)),
+                K::Walls | K::Roof | K::Open(_) => Some(pair(*a, term("wall"))).filter(|p| matches!(p, Pair::Finish(_))),
+                _ => None,
+            };
+            match what {
+                Some(Pair::Finish(f)) => {
+                    self.d.pend.push(Mod::Mat(f));
+                    return;
+                }
+                Some(Pair::Second) => return,
+                Some(Pair::First) => self.skip_to = i + 2,
+                None => {}
+            }
+        }
         match &its[i] {
             It::Unknown(w) => self.ignore(w),
             It::Sizes(s) => mods.push(Mod::Sizes(s.clone())),
@@ -108,7 +169,7 @@ impl Reader<'_> {
             It::FaceX(f, s) => mods.extend([Mod::Faces(vec![*f]), Mod::X(*s)]),
             It::Num(n) => self.number(i, *n, next),
             It::Kw(k, w) => match *k {
-                K::Mat(_) | K::Color(_) | K::Shade(_) | K::RoofAdj(_) | K::Flag(_) => {
+                K::Mat(_) | K::Color(_) | K::Shade(_) | K::RoofAdj(_) | K::Flag(_) | K::Style(_) => {
                     adjective = true;
                     mods.push(match *k {
                         K::Mat(m) => Mod::Mat(m),
@@ -116,13 +177,38 @@ impl Reader<'_> {
                         K::Shade(s) => Mod::Shade(s),
                         K::RoofAdj(r) => Mod::Roof(r),
                         K::Flag(f) => Mod::Flag(f),
+                        K::Style(s) => Mod::Style(s),
                         _ => return,
                     });
                 }
-                K::Drape if touching => {
-                    // "a curtain wall": a finish.
-                    adjective = true;
-                    mods.push(Mod::Mat(FinishKind::Curtain));
+                K::Spot(x, z) => {
+                    let whole = match self.d.cur {
+                        Target::None => true,
+                        Target::Unit(0) => self.d.units.len() == 1,
+                        _ => false,
+                    };
+                    if whole {
+                        // "a tree upstage left": where it stands on the stage.
+                        self.d.spot = Some((x, z));
+                    } else {
+                        let side = match (x, z) {
+                            (_, 1) => Some(Face::Front),
+                            (_, -1) => Some(Face::Back),
+                            (1, _) => Some(Face::Right),
+                            (-1, _) => Some(Face::Left),
+                            _ => None,
+                        };
+                        if std::mem::take(&mut self.open_word) {
+                            if let Some(u) = self.d.cur_unit() {
+                                self.d.apply(Mod::OpenFaces(side.into_iter().collect()), Target::Unit(u));
+                            }
+                        } else {
+                            mods.extend(side.map(|f| Mod::Faces(vec![f])));
+                            if z != 0 && x != 0 {
+                                mods.push(Mod::X(x as f32));
+                            }
+                        }
+                    }
                 }
                 K::OpenWord if matches!(its.get(i + 1), Some(It::Kw(K::Open(OpeningKind::Door), _))) => {
                     adjective = true;
@@ -139,10 +225,32 @@ impl Reader<'_> {
                 }
                 K::Article => (self.article, self.the) = (true, false),
                 K::The => self.the = true,
+                K::Treads if self.d.units.is_empty() => {
+                    if self.start(&K::Thing(term("stairs"))) {
+                        self.d.flush();
+                        self.noun = true;
+                    }
+                }
                 K::Fill | K::Treads => {}
                 // A size word with no size.
-                K::Dim(_) => self.ignore(w),
-                K::Base(..) | K::Open(_) | K::Roof | K::Walls | K::Drape => {
+                K::Dim(d) => {
+                    let flag = match d {
+                        Dim::Arc => Some(Flag::Curved),
+                        Dim::H => Some(Flag::Tall),
+                        Dim::W | Dim::Long | Dim::D => Some(Flag::Wide),
+                        Dim::Hang if matches!(self.d.cur, Target::Open(..)) => Some(Flag::Frame),
+                        _ => None,
+                    };
+                    adjective = flag.is_some();
+                    match (flag, d) {
+                        (Some(f), _) => mods.push(Mod::Flag(f)),
+                        (None, Dim::Overhang) => mods.push(Mod::Dim(d, 0.3)),
+                        (None, Dim::Reveal) => mods.push(Mod::Dim(d, 0.25)),
+                        (None, Dim::Sill | Dim::Hang | Dim::Chord | Dim::Radius) => {}
+                        _ => self.ignore(w),
+                    }
+                }
+                K::Thing(_) | K::Open(_) | K::Roof | K::Walls | K::Shutters => {
                     if self.start(k) {
                         self.d.flush();
                         (self.noun, self.article) = (true, false);
@@ -167,12 +275,12 @@ impl Reader<'_> {
         let its = self.its;
         let k = n.round().clamp(0.0, 60.0) as u32;
         let treads_word = matches!(its.get(i + 1), Some(It::Kw(K::Treads, _)));
-        let steps_word = next.filter(|n| matches!(its[*n], It::Kw(K::Base(Base::Stairs, _), _)));
-        let have_stairs = self.d.units.last().map(|u| u.base == Base::Stairs).unwrap_or(false);
+        let steps_word = next.filter(|n| matches!(its[*n], It::Kw(K::Thing(t), _) if TERMS[t].base == Base::Stairs));
+        let have_stairs = self.d.units.last().map(|u| u.base == Base::Stairs || u.base.leads_round()).unwrap_or(false);
         if k >= 1 && (treads_word || steps_word.is_some()) {
             if !have_stairs {
                 // "5 steps": one flight with five treads.
-                self.d.start(Base::Stairs, "Steps");
+                self.d.start(term("steps"));
             }
             self.noun = true;
             self.d.flush();
@@ -229,13 +337,14 @@ impl Reader<'_> {
         match *k {
             K::Walls => {
                 if d.units.is_empty() {
-                    d.start(Base::Wall, "Wall");
+                    d.start(term("wall"));
                 } else {
                     let u = d.walled();
                     d.cur = Target::Unit(u);
                 }
             }
-            K::Base(base, label) => {
+            K::Thing(t) => {
+                let (base, label, style) = (TERMS[t].base, TERMS[t].label, TERMS[t].style);
                 let known = d.units.iter().any(|u| u.base == base && u.label == label) || (base == Base::Wall && !d.units.is_empty());
                 if self.the && known {
                     return false;
@@ -244,28 +353,13 @@ impl Reader<'_> {
                     // "a door with a frame"
                     let t = d.cur;
                     d.apply(Mod::Flag(Flag::Frame), t);
-                } else if base == Base::Arch && d.units.iter().any(|u| u.base.has_walls()) {
+                } else if base == Base::Arch && style != Style::Grand && d.units.iter().any(|u| u.base.has_walls()) {
                     // "a wall with an arch": cut into it.
                     let u = d.walled();
                     let mut o = DOpen::new(OpeningKind::Doorway);
                     o.arched = true;
                     d.cut(u, o);
-                } else {
-                    d.start(base, label);
-                }
-            }
-            K::Open(_) | K::Drape => {
-                let kind = if let K::Open(o) = *k { o } else { OpeningKind::Curtain };
-                if self.the && d.units.iter().any(|u| u.openings.iter().any(|o| o.kind == kind)) {
-                    return false;
-                }
-                if *k == K::Drape && d.units.is_empty() {
-                    // A curtain on its own.
-                    d.start(Base::Wall, "Curtain");
-                    d.units[0].look.mat = Some(FinishKind::Curtain);
-                    return true;
-                }
-                if *k == K::Drape {
+                } else if base == Base::Curtain && style == Style::Plain && d.units.iter().any(|u| u.base.has_walls()) {
                     if let Target::Open(u, j) = d.cur {
                         // "a doorway with a curtain"
                         if d.units[u].openings[j].kind == OpeningKind::Doorway {
@@ -273,13 +367,41 @@ impl Reader<'_> {
                             return true;
                         }
                     }
+                    let u = d.walled();
+                    d.cut(u, DOpen::new(OpeningKind::Curtain));
+                } else if base == Base::Rail && d.units.last().map(|u| matches!(u.base, Base::Stairs | Base::CurvedStairs | Base::SpiralStairs | Base::Balcony)).unwrap_or(false) {
+                    // "stairs with handrails"
+                    let u = d.units.len() - 1;
+                    d.units[u].rail = true;
+                    d.cur = Target::Unit(u);
+                } else {
+                    d.start(t);
+                }
+            }
+            K::Shutters => {
+                // On the latest window, or a window of their own.
+                if let Target::Open(u, j) = d.cur {
+                    d.units[u].openings[j].shutters = true;
+                } else if let Some((u, j)) = d.units.iter().enumerate().rev().find_map(|(u, x)| x.openings.iter().rposition(|o| o.kind == OpeningKind::Window).map(|j| (u, j))) {
+                    d.units[u].openings[j].shutters = true;
+                    d.cur = Target::Open(u, j);
+                } else {
+                    let u = d.walled();
+                    let mut o = DOpen::new(OpeningKind::Window);
+                    o.shutters = true;
+                    d.cut(u, o);
+                }
+            }
+            K::Open(kind) => {
+                if self.the && d.units.iter().any(|u| u.openings.iter().any(|o| o.kind == kind)) {
+                    return false;
                 }
                 let u = d.walled();
                 d.cut(u, DOpen::new(kind));
             }
             K::Roof => {
                 if d.units.is_empty() {
-                    d.start(Base::Box, "Box");
+                    d.start(term("box"));
                 }
                 let last = d.units.len() - 1;
                 let u = if d.units[last].base.takes_roof() { last } else { d.units.iter().position(|u| u.base.takes_roof()).unwrap_or(last) };
@@ -310,16 +432,21 @@ fn assemble(draft: &Draft, notes: &mut Vec<String>) -> Vec<Unit> {
             units.push(u);
             continue;
         }
-        let leads = matches!(d.base, Base::Stairs | Base::Ramp);
+        let m = &units[0];
+        let (mw, mh, mbase) = (m.w, m.h, m.base);
+        fit_to(&mut u, d, mw, mh, mbase);
+        let leads = d.base.leads() || d.base == Base::CurvedStairs;
         let s = &d.sizes;
         let no_height = s.get(Dim::H).is_none() && s.plain.is_empty();
         let no_depth = s.get(Dim::D).is_none() && s.get(Dim::Long).is_none();
-        if leads && no_height && !matches!(units[0].base, Base::Stairs | Base::Ramp) && units[0].h <= 3.0 {
+        if leads && no_height && !units[0].base.leads() && units[0].h <= 3.0 {
             // Steps up to something are as high as it is.
             u.h = units[0].h;
-            if d.base == Base::Stairs {
+            if d.base != Base::Ramp {
                 u.treads = d.treads.unwrap_or((u.h / 0.18).round().max(1.0) as u32).max(1);
-                if no_depth {
+                if d.base == Base::CurvedStairs {
+                    u.d = crate::shape::stair_radius(u.w, u.treads, u.arc);
+                } else if no_depth {
                     u.d = u.treads as f32 * 0.28;
                 }
             } else if no_depth {
@@ -332,8 +459,8 @@ fn assemble(draft: &Draft, notes: &mut Vec<String>) -> Vec<Unit> {
         } else if places.contains(&Place::OnTop) {
             places = vec![Place::OnTop];
         } else if places.is_empty() {
-            // Steps and ramps lead up to the front unless told otherwise.
-            places.push(if leads { Place::Front } else { Place::Beside });
+            // Steps and ramps lead up to the front unless told otherwise, and so on.
+            places.push(u.usual_place(mbase));
         }
         places.dedup();
         for p in places {
@@ -342,5 +469,54 @@ fn assemble(draft: &Draft, notes: &mut Vec<String>) -> Vec<Unit> {
             units.push(x);
         }
     }
+    // Stairs you could fall off get handrails.
+    for u in units.iter_mut() {
+        if matches!(u.base, Base::Stairs | Base::CurvedStairs) && u.h > 0.75 {
+            u.rail = true;
+        }
+    }
     units
+}
+
+/// Size an extra part to suit the main one, where no size was given.
+fn fit_to(u: &mut Unit, d: &crate::draft::DUnit, mw: f32, mh: f32, main: Base) {
+    let free = d.sizes.plain.is_empty();
+    let no = |k: Dim| free && d.sizes.get(k).is_none();
+    let (no_w, no_h) = (no(Dim::W) && no(Dim::Across) && no(Dim::Long) && no(Dim::Radius), no(Dim::H));
+    match u.base {
+        Base::Vine if main.is_thin() || main.has_walls() => {
+            if no_w {
+                u.w = mw * if matches!(main, Base::Arch | Base::Frame) { 0.22 } else { 0.6 };
+            }
+            if no_h {
+                u.h = mh * 0.85;
+            }
+        }
+        Base::Curtain | Base::Backdrop | Base::Border if matches!(main, Base::Arch | Base::Frame) => {
+            if no_w {
+                u.w = mw * 0.9;
+            }
+            if no_h {
+                u.h = if u.base == Base::Border { mh * 0.2 } else { mh * 0.9 };
+            }
+            if u.base == Base::Border {
+                u.hang = mh * 0.95 - u.h;
+            }
+        }
+        Base::Dome if no_w => {
+            let k = mw / u.w.max(0.01);
+            (u.w, u.d, u.h) = (mw, mw, u.h * k);
+        }
+        Base::Rail | Base::Beam if no_w => u.w = mw,
+        Base::HangingFoliage => {
+            if no_w {
+                u.w = mw * 0.8;
+            }
+            u.hang = (mh - u.h).max(0.0);
+        }
+        _ => {}
+    }
+    if u.base == Base::Beam {
+        u.hang = 0.0;
+    }
 }

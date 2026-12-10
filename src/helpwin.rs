@@ -198,10 +198,10 @@ mod tests {
     #[test]
     fn the_manual_lists_every_build_keyword() {
         use stagecraft_objectgen::keywords;
-        for c in keywords::CATEGORIES {
+        for c in keywords::categories() {
             assert!(super::MANUAL.contains(&format!("## {}", c.title)), "manual is missing the {} table", c.title);
-            for k in c.words {
-                let row = format!("| {} | {} | {} |", k.word, k.what, k.example);
+            for k in &c.words {
+                let row = format!("| {} | {} | {} |", k.all_words(), k.what, k.example);
                 assert!(super::MANUAL.contains(&row), "manual is missing or out of date: {row}\n(cargo run -p stagecraft-objectgen --example keywords)");
             }
         }

@@ -737,6 +737,42 @@ pub enum Shape {
     Hip(f32),
     /// Box with a smaller top: the top's width and depth as a share of the bottom's.
     Bevel(f32, f32),
+    /// Ring sector: inside radius as a share of the outside, and how far round in degrees.
+    Arc(f32, f32),
+    /// The curved panel above a rounded arch (inside share, degrees).
+    ArcArch(f32, f32),
+    /// Ring sector that climbs as it goes round (inside share, degrees, own thickness).
+    Helix(f32, f32, f32),
+    /// Half ball (degrees round: 360 whole, 180 half a dome).
+    Dome(f32),
+    /// Half barrel lying front to back; the number is its hollow as a share of the whole.
+    Vault(f32),
+    /// The panel above a pointed arch.
+    GothicTop,
+    /// Square panel with a round hole.
+    RoundHole,
+    /// Round post; the number is its top width as a share of its bottom.
+    Taper(f32),
+    /// Leaning branch (how much thinner at the top, thickness as a share of its width).
+    Limb(f32, f32),
+    /// Round bar lying left to right.
+    Roll,
+    /// Bar rising to the back; the number is its thickness as a share of its height.
+    Slant(f32),
+    /// Pleated cloth with this many folds.
+    Drape(f32),
+    /// Cloth looped up in this many scallops.
+    Swag(u32),
+    /// Tiny points of light or colour (how many, pattern).
+    Stars(u32, u32),
+    /// Ball of leaves (how many, pattern).
+    Leaves(u32, u32),
+    /// Clipped box of leaves (how many, pattern).
+    LeafBox(u32, u32),
+    /// Blades or fronds (how many, how far they arch over).
+    Blades(u32, f32),
+    /// Boulder (pattern).
+    Rock(u32),
 }
 
 impl Shape {
@@ -753,6 +789,24 @@ impl Shape {
             Shape::GableShell(_) => "Gable roof slopes",
             Shape::Hip(_) => "Hip roof",
             Shape::Bevel(..) => "Bevelled block",
+            Shape::Arc(..) => "Curved block",
+            Shape::ArcArch(..) => "Curved arch top",
+            Shape::Helix(..) => "Spiral rail",
+            Shape::Dome(_) => "Dome",
+            Shape::Vault(_) => "Barrel vault",
+            Shape::GothicTop => "Pointed arch top",
+            Shape::RoundHole => "Round window panel",
+            Shape::Taper(_) => "Tapered post",
+            Shape::Limb(..) => "Branch",
+            Shape::Roll => "Pipe / log",
+            Shape::Slant(_) => "Sloping rail",
+            Shape::Drape(_) => "Pleated cloth",
+            Shape::Swag(_) => "Swag",
+            Shape::Stars(..) => "Stars",
+            Shape::Leaves(..) => "Leaves",
+            Shape::LeafBox(..) => "Clipped leaves",
+            Shape::Blades(..) => "Blades / fronds",
+            Shape::Rock(_) => "Rock",
         }
     }
 }
@@ -830,6 +884,22 @@ pub struct Part {
     /// A hinged part (door leaf, gate, casement, lid) that swings open about one edge.
     #[serde(default)]
     pub hinge: Option<Hinge>,
+    /// How solid it looks: 1 = solid, lower = see-through (gauze, scrim).
+    #[serde(default = "solid", skip_serializing_if = "is_solid")]
+    pub opacity: f32,
+    /// How much it lights up by itself (stars, lit windows).
+    #[serde(default, skip_serializing_if = "is_dark")]
+    pub glow: f32,
+}
+
+fn solid() -> f32 {
+    1.0
+}
+fn is_solid(x: &f32) -> bool {
+    *x >= 1.0
+}
+fn is_dark(x: &f32) -> bool {
+    *x <= 0.0
 }
 
 /// How a hinged part swings: about its left or right edge (vertical axis), or about its
@@ -930,7 +1000,12 @@ pub fn parts_bounds(parts: &[Part]) -> ([f32; 3], [f32; 3]) {
         let (s, c) = p.rot.to_radians().sin_cos();
         let hw = p.size[0] * 0.5;
         let hd = p.size[2] * 0.5;
-        for (cx, cz) in [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)] {
+        let corners = match p.shape {
+            // A curve only reaches as far as the curve itself.
+            Shape::Arc(inner, sweep) | Shape::ArcArch(inner, sweep) | Shape::Helix(inner, sweep, _) => stagecraft_objectgen::arc_outline(inner, sweep),
+            _ => vec![(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)],
+        };
+        for (cx, cz) in corners.into_iter().map(|(x, z)| (x * hw, z * hd)) {
             let x = p.offset[0] + cx * c + cz * s;
             let z = p.offset[2] - cx * s + cz * c;
             lo[0] = lo[0].min(x);

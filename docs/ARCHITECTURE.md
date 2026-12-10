@@ -285,3 +285,35 @@ cue is rebased, not recorded. Off in Show Mode, cleared when a project opens.
 ### Handles (`gizmo.rs`)
 
 Screen-space handles for the selected piece, projected with the same camera as the picture.
+
+## v0.12.0 additions
+
+### The scenic lexicon
+
+`crates/objectgen/src/lexicon.rs` holds `TERMS`: one `Term` per thing (its words, `Base`, `Style`,
+usual size, finish and arc, and an example). The parser (`lexicon::longest` finds the longest name,
+plurals included), the Build Keywords guide, the manual's tables and the tests all read it. To add a
+thing: add a `Term`; if no existing `Base` builds it, add one in `kinds.rs` and a builder.
+
+| File | What it builds |
+| --- | --- |
+| `kinds.rs` | `Base` (what it is), `Style` (variety), `Tag` (library heading), usual sizes and finishes |
+| `curves.rs` | curved walls, platforms, stairs, vaults, domes, rotundas, truss; `arc_box`, `arc_outline` |
+| `cloth.rs` | backdrops, cycs, scrims, curtains, borders, battens |
+| `nature.rs` | trees, hedges, plants, grass, ivy, rocks |
+| `furniture.rs` | furniture, wagons, legged decks, rails, balconies |
+
+A curve bulges upstage unless `convex`. `Tool::Arc(inner, sweep)` is a ring sector stretched to its
+box like every other shape; `arc_box` gives that box, so the generator and `src/mesh_scenic.rs` (which
+draws the new shapes) agree. New `Shape`s: Arc, ArcArch, Helix, Dome, Vault, GothicTop, RoundHole,
+Taper, Limb, Roll, Slant, Drape, Swag, Stars, Leaves, LeafBox, Blades, Rock.
+
+`Part.opacity` (scrim: a screen-door weave in the depth pass, so it needs no sorting) and `Part.glow`
+(lit stars and windows) are only saved when used. `Unit`'s new settings (`style, arc, convex, density,
+pleats, opacity, hang, rail, cornice, dado, seed`) and `Recipe.spot` have defaults, so v0.11 recipes open.
+
+`textobj::usual_spot` puts backdrops at the back, borders overhead at `Recipe::hang()`, and everything
+else in a clear spot (near `Recipe.spot` if the words said where). `checks::curve_slices` lets things
+stand in the hollow of a curve.
+
+`cargo test contact_sheets -- --ignored` draws every example to `target/sheets/*.png`.

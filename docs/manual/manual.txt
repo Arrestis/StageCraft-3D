@@ -99,27 +99,78 @@ Three things happen. A little house, 1 metre wide and 2 metres deep, appears on 
 
 Say what it is, how big it is, and what it has. Join the parts with the words “with” and “and”, or with commas.
 
-- Start with a shape: a box, a wall, a platform, stairs, an arch, a column, a house, a room.
-- Then the size: 1m x 2m is width by depth, and 1m x 2m x 2.4m adds the height. For walls, flats, arches and frames, two sizes are width by height. You can also say 2m wide, 3m tall and 10cm thick, and use metres, centimetres, millimetres, feet or inches.
-- Then what to cut into it: with a door in the front, two windows on the left, an open back.
-- Then the top: with a triangular roof, a hip roof, a flat roof.
-- Put colours and materials before the thing they describe: brick walls, a red door, a steep grey roof.
+- Start with a thing: a wall, a curved wall, a backdrop, a curtain, an oak tree, a platform, spiral stairs, a sofa. There are more than 120 kinds, with several words for most; the Build Keywords reference lists them all.
+- Then the size: 1m x 2m is width by depth, and 1m x 2m x 2.4m adds the height. For walls, arches, backdrops and curtains, two sizes are width by height. You can also say 2m wide, 3m tall and 10cm thick, and use metres, centimetres, millimetres, feet or inches.
+- Then what it has: with a door in the front, two windows on the left, a triangular roof, handrails, wainscoting.
+- Put colours and materials before the thing they describe: brick walls, a red door, a black velour curtain.
+- Say where it goes if you like: upstage left, downstage, stage right, DSL. On its own, left means the audience's left.
 
-Left and right are as the audience sees them, and the front faces the audience. If you leave a size out, Stagecraft uses a usual one and tells you.
+If you leave a size out, Stagecraft uses a usual one and tells you. Words it doesn't know are listed in amber under the box; everything else is still built.
 
-> Tip: more examples – a brick wall 4m wide and 3m tall with a door in the centre and two windows. A platform 3m x 2m x 0.6m with stairs on the left and a ramp on the right. A red wooden shed 2m x 1.5m with a steep grey roof and a green door.
+> Tip: to build several parts as one object, join them: an oak tree 3.5m tall with wide leafy canopy and a boxwood hedge 2m long.
 
-Words Stagecraft doesn't know are listed in amber under the box; everything else is still built.
+## Straight pieces: walls, flats and buildings
+
+- create a box 1m x 2m with a door in the front and a house style triangular roof
+- a brick wall 4m wide and 3m tall with a door in the centre and two windows
+- a room 5m x 4m x 3m with a door on the left and a window in the back – three walls, open to the audience
+- a wall 4m x 3m with a window and shutters, wainscoting and a cornice
+
+Stairs get handrails by themselves when they are more than 75 cm high. Steps next to a platform are made as high as the platform.
+
+![A set built from six descriptions: a forest backdrop, a tree, a round tower, an arch with ivy, a hedge and a rock](images/scenic.png)
+
+## Curved pieces
+
+Add the word curved, or name something round. Say how far round it goes in degrees: 90 is a quarter circle, 180 is half, and 360 goes all the way. The width is measured straight across from end to end. You can give a radius instead.
+
+- curved wall 4m wide 3m tall with a 90 degree arc and arched doorway
+- a curved wall radius 3m and 2.5m tall
+- a round tower 1.5m diameter and 3m tall with a cone roof and a door
+- spiral stairs 2m diameter 3m high
+- a revolve 4m diameter
+
+Curves bend away from the audience, as a cyclorama does. Say convex to bend one towards them.
+
+## Backdrops and curtains
+
+- curved cyclorama backdrop 8m wide 5m tall
+- pleated red velour curtain 6m wide 4.5m tall
+- forest backdrop 9m wide 5m tall (or a sky drop, a painted drop, a cityscape backdrop, a star drop)
+- a sharkstooth scrim 8m x 5m – you can see through it
+- a border 8m wide hung at 4m – borders, valances, swags and battens hang overhead
+
+A backdrop or cyclorama goes across the back of the stage. The others go in a clear spot, or where you say.
+
+## Trees, plants and rocks
+
+Give one size and the rest follows: an oak tree 4m tall, a rock 1m wide.
+
+- oak tree 3.5m tall with wide leafy canopy and a boxwood hedge 2m long
+- a sparse birch tree, a willow, a pine tree, a palm tree, a dead tree
+- a stone gothic arch 2m wide and 3m tall with ivy
+- tall grass, reeds, a flower bed, a potted plant
+
+The same words always grow the same tree. Press Another one in the recipe for a different one.
 
 ## The recipe: check it and change it
 
-Press Recipe to open the Text to Object window. It shows a live picture (drag it to look round), the Build steps – every tool Stagecraft will use, in order – and the Recipe, where you can change anything: sizes, wall thickness, where each door and window goes, the steepness and colour of the roof, and materials. + Add a part adds stairs, columns, more walls and so on. Put it chooses between a clear spot and the place you last clicked on the stage floor.
+Press Recipe to open the Text to Object window. It shows a live picture (drag it to look round), the Build steps – every tool Stagecraft will use, in order – and the Recipe, where you can change anything. What you see depends on what it is:
+
+- Everything: sizes, how many, finish and colour.
+- Curved pieces: how far round it goes, its radius, and which way it bulges.
+- Backdrops and curtains: the picture on it, how full the folds are, how see-through it is, and its height off the stage.
+- Trees and plants: the kind of tree and how leafy it is.
+- Walls and boxes: every door and window, shutters, wainscoting, a cornice, and the shape, steepness and colour of the roof.
+- Stairs: the number of treads, and handrails.
+
++ Add a part adds stairs, columns, more walls, a tree and so on. Put it chooses between a clear spot and the place you last clicked on the stage floor.
 
 Changing the words starts the recipe again from the new words.
 
 ## Find it and use it again
 
-Generated objects are in the Pieces tab under Generated / Custom Scenic, with a picture of each. They are saved in the project, so they are there for every scene and every theatre.
+Generated objects are in the Pieces tab under Generated / Custom Scenic, with a picture, the size and a tag for each: Architecture, Curved Pieces, Backdrops & Soft Goods, Foliage & Nature, Platforms & Stairs, or Furniture. Click a tag to show only that sort. They are saved in the project, so they are there for every scene and every theatre.
 
 - Click the picture or + Add to put another one on the stage.
 - Edit opens its words and recipe. Change it in the library replaces the saved one; Build as a new object keeps both.
@@ -128,7 +179,7 @@ Generated objects are in the Pieces tab under Generated / Custom Scenic, with a 
 
 ## Change one that's on the stage
 
-Click it. Its recipe is in the inspector on the right, under Built from words, and changes as you watch; only that one changes. Doors open and shut like any other (key O). Change the words opens it in the Text to Object window.
+Click it. Its recipe is in the inspector on the right, under Built from words, and changes as you watch; only that one changes. Doors open and shut like any other (key O). Change the words opens it in the Text to Object window, and Change the one on stage rebuilds it where it stands.
 
 ## Handles, undo and redo
 
@@ -145,147 +196,289 @@ Ctrl+Z undoes the last change to the set, and Ctrl+Y (or Ctrl+Shift+Z) puts it b
 
 # Build Keywords reference
 
-Every word Text to Object understands. The same list is in the program: press Build Keywords in the Pieces tab, click a word to add it, or press the arrow beside it to try an example.
+Every word Text to Object understands, in ten groups. The same list is in the program: press Build Keywords in the Pieces tab, click a word to add it, or press the arrow beside it to try an example. Words in the same row mean the same thing. You can make most words plural, and join any of them with the sizes, directions and materials at the end.
 
 ![The Build Keywords guide next to the Text to Object window](images/build-keywords.png)
 
-## Base shapes & scenic pieces
+## Walls & Flats
 
-Start with one of these.
+Straight walls, scenic flats and whole buildings.
 
-| Keyword | What it does | Example |
-| box | A box, solid or hollow | a box 1m x 2m x 1m |
+| Words | What it does | Example |
+| box, cuboid | A box, solid or hollow | a box 1m x 2m x 1m |
 | cube | A box the same size every way | a cube 1m |
-| wall | A straight wall | a wall 4m x 3m |
-| flat | A scenic flat | a flat 1.2m x 2.4m |
-| platform | A raised platform (rostrum) | a platform 2.4m x 1.2m x 0.4m |
+| block, rehearsal block | A plain block | a block |
+| wall, partition | A straight wall | a wall 4m x 3m |
+| flat, hard flat, hollywood flat, broadway flat, panel | A scenic flat | a flat 1.2m x 2.4m |
+| soft flat, french flat | A canvas-covered flat | a soft flat |
+| book flat, two fold, hinged flat, twofold | Two flats hinged down the middle, standing on their own | a book flat |
+| facade, house front, building front | The front of a building, with a door and windows | a facade |
+| room, box set, enclosure | Three walls, open to the audience | a room 5m x 4m x 3m |
+| house | A building with a door and a roof | a house |
+| cabin, cottage, barn | A wooden building with a door and a roof | a cabin |
+| shed, hut | A small building | a shed |
+| booth, kiosk | A little building for one | a booth |
+| tower | A tall square tower | a tower |
+
+## Curved Pieces
+
+Anything round. Say how far round with an arc in degrees.
+
+| Words | What it does | Example |
+| curved wall, arc wall, round wall | A wall bent round (90 degrees unless you say) | a curved wall 4m wide 3m tall with a 90 degree arc |
+| curved flat | A flat bent round | a curved flat |
+| serpentine wall, s curve, serpentine, s curve wall, wavy wall | A wall that curves one way then the other | a serpentine wall 5m wide 2.5m tall |
+| bay, bay wall | A wall bulging towards the audience | a bay 2.6m wide with a window |
+| alcove, niche | A round recess | an alcove |
+| apse | A round recess with half a dome over it | an apse |
+| cylinder, drum | A round block | a cylinder 60cm x 1m |
+| turret, round tower | A round tower | a turret 1.5m diameter 3m tall with a cone roof |
+| rotunda | A ring of columns under a dome | a rotunda |
+| curved platform, curved riser, curved rostrum, curved dais | A platform bent round | a curved platform 4m wide 1.2m deep 30cm high |
+| revolve, turntable, revolving stage | A round turntable | a revolve 4m diameter |
+| disc, disk, round platform | A low round platform | a disc 3m diameter 20cm high |
+| ring | A round platform with a hole in it | a ring |
+| curved stairs, winding stairs, curved staircase, curved steps, winding staircase | Stairs that turn as they climb | curved stairs 1m wide 1.2m high |
+| spiral stairs, spiral staircase | Stairs round a centre pole | spiral stairs 2m diameter 3m high |
+| barrel vault, vault | A tunnel with a round top | a barrel vault |
+| vaulted ceiling | A round ceiling, hung overhead | a vaulted ceiling |
+| dome | Half a ball | a dome 3m diameter |
+| cupola | A small dome on little columns | a cupola |
+| rounded arch, round arch | An arch with a round top | a rounded arch |
+| elliptical arch, flattened arch | A wide arch with a low curve | an elliptical arch |
+| curved truss, arched truss | Lighting truss bent round | a curved truss |
+| cone | A cone | a cone 80cm x 1.2m |
+| ball, sphere, globe | A ball | a ball 60cm |
+
+## Backdrops & Curtains
+
+Cloths and curtains. Backdrops go upstage; borders hang overhead.
+
+| Words | What it does | Example |
+| backdrop, drop, backcloth | A hung cloth | a backdrop 8m x 5m |
+| painted drop, painted backdrop, landscape backdrop | A painted cloth of hills under a sky | a painted drop |
+| sky drop, sky backdrop | A painted sky | a sky drop |
+| forest backdrop, forest drop, woodland backdrop | A painted wood | a forest backdrop |
+| cityscape backdrop, city backdrop, city drop, cityscape, cityscape drop | A city at dusk with lit windows | a cityscape backdrop |
+| star drop, led star drop, star cloth, starcloth | A black cloth of tiny lights | a star drop |
+| scrim, sharkstooth scrim, gauze, sharks tooth scrim | A see-through cloth | a scrim |
+| cyclorama, cyc, cyclorama backdrop | A seamless pale cloth for lighting | a cyclorama 9m x 5m |
+| curved cyc, wrap around cyc, curved cyclorama, wrap around cyclorama, curved cyclorama backdrop, curved backdrop | A cyclorama that wraps round the stage | a curved cyclorama 8m wide 5m tall |
+| curtain, drape, pleated curtain, house curtain, drapes | A pleated curtain | a pleated red velour curtain 6m wide 4.5m tall |
+| traveler, traveller, tab, traveler curtain | A curtain in two halves that draw apart | a traveler |
+| leg, masking leg, leg drop | A tall narrow masking curtain | a leg |
+| tormentor | A hard black masking flat just behind the arch | a tormentor |
+| border, masking border | A short curtain hung overhead to hide the lights | a border |
+| teaser | The border nearest the audience | a teaser |
+| valance, pelmet | A short gathered curtain across the top | a valance |
+| swag | Cloth looped up in scallops | a swag |
+| batten, pipe | A pipe hung overhead | a batten |
+
+## Foliage & Nature
+
+Trees, plants and rocks. Give one size and the rest follows.
+
+| Words | What it does | Example |
+| tree, oak tree, maple tree, apple tree | A spreading tree | an oak tree 3.5m tall with a wide leafy canopy |
+| pine tree, fir tree, conifer, christmas tree | A pointed evergreen | a pine tree |
+| willow, willow tree, weeping willow | A tree with trailing branches | a willow |
+| birch, birch tree, silver birch | A slim tree with a pale trunk | a birch |
+| palm tree, palm | A tall trunk with a crown of fronds | a palm tree |
+| dead tree, bare tree, winter tree | Bare branches | a dead tree |
+| stump, tree stump | A cut tree stump | a stump |
+| log, fallen log | A fallen log | a log 1.6m long |
+| bush, shrub | A leafy bush | a bush |
+| foliage, greenery, shrubbery | A bank of greenery | foliage |
+| hedge, boxwood hedge, privet hedge | A clipped hedge | a hedge 2m long |
+| topiary, boxwood | A clipped ball on a stem, in a pot | a topiary |
+| potted plant, plant, house plant, pot plant | A plant in a pot | a potted plant |
+| fern | Arching fronds | a fern |
+| grass, lawn, turf | A patch of grass | grass |
+| tall grass, long grass | Knee-high grass | tall grass |
+| reeds, rushes | Tall reeds with brown heads | reeds |
+| flowers, flower bed | Flowers in a wooden border | flowers |
+| vine, ivy, creepers, creeper | Trailing stems and leaves, for a wall or an arch | a brick wall 3m x 2.4m with ivy |
+| hanging foliage, hanging plant, garland | Greenery trailing from overhead | hanging foliage |
+| rock, boulder | A rough boulder | a rock 1m wide |
+| cliff, stone outcrop, outcrop, rock face | A stack of rough rock | a cliff |
+
+## Platforms & Wagons
+
+Things to stand on.
+
+| Words | What it does | Example |
+| platform, rostrum, rostra, deck, staging, level | A raised platform | a platform 2.4m x 1.2m x 0.4m |
 | riser | A low platform | a riser 2m x 1m x 20cm |
 | stage | A large platform | a stage 4m x 3m x 0.6m |
-| cylinder | A round block | a cylinder 60cm x 1m |
-| column | A column with a base and a top | a column 3m tall |
-| pillar | The same as a column | a pillar 40cm x 3m |
+| dais | A low platform for a throne | a dais |
+| plinth | A block to stand something on | a plinth |
+| steeldeck, metrodeck | A deck on steel legs | a steeldeck |
+| orchestra pit filler, pit filler | A deck to cover the orchestra pit | an orchestra pit filler |
+| balcony | A raised gallery on posts, with a rail | a balcony 3m x 1.2m x 2.4m |
+| wagon, truck, bandwagon | A platform on wheels | a wagon 2.4m x 1.2m |
+
+## Stairs & Arches
+
+Ways up, ways through and what holds them up.
+
+| Words | What it does | Example |
+| stairs, stair, staircase, stairway | A flight of stairs (with handrails over 75 cm high) | stairs 1m wide and 0.9m high |
+| steps, step, step unit, stair unit | The same; a number sets how many | 5 steps 1m wide |
+| ramp, incline | A slope | a ramp 1.2m wide 2.4m long 0.4m high |
+| rake, raked stage, raked platform | A wide, gentle slope | a rake |
+| cheek wall | The solid sloping side of a flight of steps | a cheek wall |
+| balustrade, banister, baluster | A rail on turned posts | a balustrade 2m long |
+| handrail, railing, rail | A plain rail on posts | a handrail |
+| parapet | A low wall along an edge | a parapet |
 | arch | An arch to walk through | an arch 2m wide and 3m tall |
-| stairs | A flight of stairs | stairs 1m wide and 0.9m high |
-| steps | The same as stairs; a number sets how many | 5 steps 1m wide |
-| ramp | A sloping ramp | a ramp 1.2m wide 2.4m long 0.4m high |
-| table | A table with four legs | a table 1.4m x 80cm x 75cm |
-| crate | A wooden crate | a crate 60cm |
-| frame | An empty frame or portal | a frame 1.2m x 2.2m |
-| house | A box with a door and a roof | a house 2.4m x 2.4m |
-| shed | A small house (also hut, booth, cottage) | a shed 2m x 1.5m |
-| room | Three walls, open to the audience (a box set) | a room 5m x 4m x 3m |
-| tower | A tall box | a tower 1.5m x 1.5m x 4m |
-| bench | A low table to sit on | a bench 1.5m wide |
-| cone | A cone | a cone 80cm x 1.2m |
-| ball | A ball | a ball 60cm |
+| archway | An arch; in a wall, a doorway with a round top | a wall 3m x 2.8m with an archway |
+| gothic arch, pointed arch | An arch with a pointed top | a gothic arch |
+| proscenium, proscenium arch | A grand frame round the stage | a proscenium |
+| frame | An empty frame | a frame 1.2m x 2.2m |
+| portal | A tall frame to walk through | a portal |
+| picture frame | A frame for a picture | a picture frame |
+| column, pillar | A column with a base and a top | a column 3m tall |
+| pilaster | A flat column against a wall | a pilaster |
+| pedestal | A stand for a statue or vase | a pedestal |
+| post | A square post | a post |
+| beam | A timber beam overhead | a beam |
+| lintel, header | A piece across the top of an opening | a lintel |
+| truss | A lighting truss | a truss |
 
-## Dimensions & units
+## Openings & Roofs
 
-Give sizes in any of these. With no unit, sizes are in metres (or feet, if you work in feet).
+Cut openings into a box or a wall, and put a roof on it.
 
-| Keyword | What it does | Example |
-| m | Metres | a box 1m x 2m x 1m |
-| cm | Centimetres | a box 100cm x 200cm x 100cm |
-| mm | Millimetres | a box 1000mm x 2000mm x 900mm |
-| ft | Feet (also 6'6") | a flat 4ft x 8ft |
-| in | Inches | a crate 24in |
-| W x D | Width x depth (walls and flats: width x height) | a box 1m x 2m |
-| W x D x H | Width x depth x height | a box 1m x 2m x 2.4m |
-| wide | Width, across the stage | a box 2m wide 1m deep 1m high |
-| deep | Depth, front to back | a box 2m wide 1m deep 1m high |
-| long | Length | a wall 3m long and 2.4m tall |
-| tall | Height | a wall 3m wide and 2.4m tall |
-| high | Height | a box 1m x 2m and 2.4m high |
-| thick | Thickness of a wall | a wall 3m x 2.4m and 10cm thick |
-| wall thickness | Thickness of a hollow box's walls | a hollow box 2m x 2m x 2m with wall thickness 5cm |
-| diameter | Distance across something round | a cylinder 1m diameter and 2m tall |
-| degrees | How steep a roof is | a box 2m x 2m with a gable roof 45 degrees |
-
-## Openings & cut-outs
-
-Cut these into a box or a wall. Say which side they're on.
-
-| Keyword | What it does | Example |
-| door | A doorway with a frame and a door that opens | a wall 3m x 2.6m with a door |
-| double doors | Two doors side by side | a wall 4m x 2.8m with double doors |
-| doorway | A doorway with no door | a wall 3m x 2.6m with a doorway |
-| archway | A doorway with a rounded top | a wall 3m x 2.8m with an archway |
-| window | A window with glass | a wall 3m x 2.6m with two windows |
-| opening | A plain hole | a wall 3m x 2.6m with an opening 1m x 1m |
-| cutout | The same as an opening | a flat 2m x 2.4m with a cutout 60cm x 60cm |
-| curtain | A doorway with a drape in it | a wall 3m x 2.6m with a doorway and a curtain |
+| Words | What it does | Example |
+| door, entrance door | A doorway with a frame and a door that opens | a wall 3m x 2.6m with a door |
+| double door, double doors, french doors | Two doors side by side | a wall 4m x 2.8m with double doors |
+| doorway, entrance, exit | A doorway with no door | a wall 3m x 2.6m with a doorway |
+| arched doorway | A doorway with a round top | a wall 3m x 2.8m with an arched doorway |
+| window, casement | A window with glass | a wall 3m x 2.6m with two windows |
+| arched window, gothic window | A window with a round top | a wall 3m x 2.8m with an arched window |
+| rose window, round window, porthole | A round window | a stone wall 4m x 4m with a rose window |
+| shutter, shutters | Shutters either side of a window | a wall 3m x 2.6m with a window and shutters |
+| opening, cutout, hole | A plain hole | a wall 3m x 2.6m with an opening 1m x 1m |
+| reveal | A deep lining, so the wall looks thick | a wall 3m x 2.6m with a doorway and reveal 30cm |
+| jamb, casing, molding, framed | A frame round an opening | a wall 3m x 2.6m with a doorway and casing |
+| sill | How high a window's bottom edge is | a wall 3m x 2.6m with a window, sill 90cm |
+| wainscoting, panelling, dado | Panels along the bottom of the walls | a wall 4m x 3m with wainscoting |
 | hollow | Walls with a space inside | a hollow box 2m x 2m x 2m |
-| open front | Leave out the front | a box 2m x 1m x 2.2m with an open front |
-| open back | Leave out the back | a box 2m x 1m x 2.2m with an open back |
-| open top | Leave out the top | a box 1m x 1m x 1m with an open top |
-
-## Roofs & tops
-
-Put a roof on a box, a wall or a round tower.
-
-| Keyword | What it does | Example |
-| triangular roof | Two slopes and a triangle at the front | a box 2m x 2m with a triangular roof |
-| gable roof | The same as a triangular roof | a box 2m x 2m with a gable roof |
-| house style roof | The same as a triangular roof | a box 2m x 2m with a house style roof |
-| pitched roof | The same as a triangular roof | a box 2m x 2m with a pitched roof |
-| hip roof | Four slopes | a box 3m x 2m with a hip roof |
+| open front, open back, open top | Leave a side out | a box 2m x 1m x 2.2m with an open front |
+| triangular roof, gable roof, pitched roof, peaked roof, house style roof | Two slopes and a triangle at the front | a box 2m x 2m with a triangular roof |
+| hip roof, hipped roof | Four slopes | a box 3m x 2m with a hip roof |
 | pyramid roof | Four slopes to a point | a box 2m x 2m with a pyramid roof |
-| cone roof | Round and pointed | a cylinder 1.5m diameter and 3m tall with a cone roof |
+| cone roof, conical roof | Round and pointed | a cylinder 1.5m diameter and 3m tall with a cone roof |
+| sloped roof, shed roof, lean-to roof | One slope, high at the back | a box 2m x 2m with a sloped roof |
 | flat roof | A flat slab | a box 2m x 2m with a flat roof |
-| sloped roof | One slope, high at the back | a box 2m x 2m with a sloped roof |
 | steep / low | A steeper or flatter roof | a box 2m x 2m with a steep roof |
 | overhang | How far the roof sticks out | a box 2m x 2m with a gable roof overhang 20cm |
+| cornice | A moulding along the top | a wall 4m x 3m with a cornice |
 | bevel | A sloping edge round the top | a box 1m x 1m x 1m with a 10cm bevel |
 
-## Placement & faces
+## Furniture & Props
 
-Left and right are as the audience sees it. The front faces the audience.
+Things to sit on, eat at and hide in.
 
-| Keyword | What it does | Example |
-| front | The audience's side | a box 2m x 2m with a door in the front |
-| back | The upstage side | a box 2m x 2m with a door in the back |
-| left | The audience's left | a box 2m x 2m with a window on the left |
-| right | The audience's right | a box 2m x 2m with a window on the right |
-| both sides | Left and right | a box 2m x 2m with a window on both sides |
-| center | In the middle (or centre, middle) | a wall 4m x 3m with a door in the center |
-| top | The top | a box 1m x 1m x 1m with an opening in the top |
-| bottom | The underside | a box 1m x 1m x 1m with an opening in the bottom |
+| Words | What it does | Example |
+| table | A table with four legs | a table 1.4m x 80cm x 75cm |
+| round table | A round table | a round table |
+| desk, writing desk | A desk with drawers | a desk |
+| workbench | A heavy bench to work at | a workbench |
+| counter, shop counter | A shop counter | a counter |
+| bar | A bar with a foot rail | a bar |
+| curved bar, curved counter | A bar bent round | a curved bar |
+| chair, dining chair | A chair | a chair |
+| armchair | An upholstered armchair | an armchair |
+| stool, bar stool | A stool | a stool |
+| bench | A bench to sit on | a bench |
+| curved bench | A bench bent round | a curved bench |
+| pew | A church pew | a pew |
+| sofa, couch, settee | A sofa | a sofa |
+| bed | A bed with a headboard | a bed |
+| bookshelf, bookcase, shelving, shelves | Shelves of books | a bookshelf |
+| cabinet, cupboard, dresser | A cupboard with doors that open | a cabinet |
+| wardrobe | A tall cupboard | a wardrobe |
+| crate | A wooden crate | a crate 60cm |
+| barrel, cask, keg | A barrel with iron hoops | a barrel |
+| chest, treasure chest | A chest with a lid that opens | a chest |
+
+## Dimensions, Curves & Stage Directions
+
+Sizes in any unit, how far round, and where. With no unit, sizes are in metres (or feet, if you work in feet).
+
+| Words | What it does | Example |
+| m, cm, mm | Metres, centimetres, millimetres | a box 100cm x 2m x 900mm |
+| ft, in | Feet and inches (also 6'6") | a flat 4ft x 8ft |
+| W x D | Width x depth (walls, arches and cloths: width x height) | a box 1m x 2m |
+| W x D x H | Width x depth x height | a box 1m x 2m x 2.4m |
+| wide, width | Width, across the stage | a box 2m wide 1m deep 1m high |
+| deep, depth | Depth, front to back | a box 2m wide 1m deep 1m high |
+| long, length | Length | a wall 3m long and 2.4m tall |
+| tall, high, height | Height | a wall 3m wide and 2.4m tall |
+| thick, wall thickness | Thickness of a wall | a wall 3m x 2.4m and 10cm thick |
+| diameter, across | Distance across something round | a cylinder 1m diameter and 2m tall |
+| radius | Distance from the middle of a curve to the outside | a curved wall radius 3m and 2.5m tall |
+| arc, deg, degrees, degree arc | How far round it curves: 90 is a quarter circle, 360 all the way | a curved wall 4m wide 3m tall with a 120 degree arc |
+| curve, curved | Bends a wall, platform, cyc or stairs | a curved wall 4m x 3m |
+| semicircle, quarter circle, full circle | 180, 90 or 360 degrees | a semicircle platform 3m wide 30cm high |
+| convex, concave | Curves towards the audience (or away, as usual) | a convex curved wall 3m x 2.5m |
+| chord | Straight across the ends of a curve | a curved wall chord 4m and 3m tall |
+| hung at, trim | Height of its bottom edge off the stage | a border 8m wide hung at 4m |
+| small / big, tall, wide | Smaller or bigger than usual, with no size | a big rock and a small bush |
+| front, downstage, DS | The audience's side | a box 2m x 2m with a door in the front |
+| back, upstage, US | The side furthest from the audience | a box 2m x 2m with a door in the back |
+| stage left, SL, right | The audience's right | an oak tree stage left |
+| stage right, SR, left | The audience's left | an oak tree stage right |
+| center, CS, center stage, middle | In the middle | a wall 4m x 3m with a door in the center |
+| both sides, all sides | Left and right, or all round | a box 2m x 2m with a window on both sides |
+| top, bottom | The top or the underside | a box 1m x 1m x 1m with an opening in the top |
 | on top | Put one part on another | a platform 2m x 2m x 0.5m with a column on top |
 | corners | One at each corner | a platform 3m x 3m x 0.4m with columns at the corners |
-| on floor | Stands on the stage (everything does) | a box 1m x 1m x 1m on the floor |
-| grounded | The same as on floor | a grounded box 1m x 1m x 1m |
+| on deck, on floor, grounded | Stands on the stage | a box 1m x 1m x 1m on deck |
 
-## Materials & colours
+## Materials
 
-Put these before what they describe: a red door, brick walls, a grey roof.
+What it's made of. Put these before what they describe: a red door, brick walls.
 
-| Keyword | What it does | Example |
-| wood | Wood or ply | a wooden box 1m x 1m x 1m |
-| timber | Natural timber | a timber wall 3m x 2.4m |
+| Words | What it does | Example |
+| wood, wooden, luan, plywood | Wood or ply | a wooden box 1m x 1m x 1m |
+| timber, pine, oak | Natural timber | a timber wall 3m x 2.4m |
+| bark | Tree bark | a bark column 3m tall |
+| foliage, leaves, moss, grass | Green and leafy | a moss wall 3m x 2.4m |
+| leafy, dense, lush | More leaves (or more stars) | a leafy bush 1.2m wide |
+| sparse, thin | Fewer leaves | a sparse birch tree |
+| wide canopy | A spreading tree | an oak tree 4m tall with a wide canopy |
+| muslin, canvas | Plain stage cloth | a muslin backdrop 8m x 5m |
+| velour, velvet | Heavy curtain cloth | a black velour curtain 4m x 4m |
+| pleated | Fuller folds | a pleated blue curtain 5m x 4m |
+| sheer, see-through, translucent | See-through, like gauze | a sheer white curtain 4m x 4m |
+| sky / hills / forest / city / stars | What's painted on a backdrop | a backdrop 8m x 5m with a sky |
 | brick | Brick red | a brick wall 3m x 2.4m |
-| stone | Stone grey | a stone column 3m tall |
-| plaster | Pale plaster | a plaster wall 3m x 2.4m |
-| painted | Painted wood | a painted flat 1.2m x 2.4m |
-| metal | Metal | a metal platform 2m x 1m x 1m |
+| stone, concrete, marble | Stone grey | a stone column 3m tall |
+| plaster, stucco | Pale plaster | a plaster wall 3m x 2.4m |
+| metal, iron | Metal | a metal platform 2m x 1m x 1m |
 | steel | Dark steel | a steel frame 2m x 2.4m |
-| fabric | Upholstery or cloth | a fabric box 1m x 1m x 50cm |
-| curtain | Curtain velvet | a curtain 3m x 3m |
 | glass | Glass | a glass wall 2m x 2.4m |
-| colours | red, orange, yellow, green, blue, purple, pink, brown, black, white, grey, cream, beige, gold, silver, teal, navy, maroon | a red box 1m x 1m x 1m with a blue door |
+| fabric, cloth, upholstered | Upholstery or cloth | a red fabric sofa |
+| painted | Painted wood | a painted flat 1.2m x 2.4m |
+| colours, red, orange, yellow, green, blue, purple, pink, brown, black, white, grey, cream, beige, gold, silver, teal, navy, maroon | Before what they describe | a red box 1m x 1m x 1m with a blue door |
 | dark / light | A darker or lighter colour | a dark green wall 3m x 2.4m |
 
 ## Ready-to-run descriptions
 
 - create a box 1m x 2m with a door in the front and a house style triangular roof
+- curved wall 4m wide 3m tall with a 90 degree arc and arched doorway
+- curved cyclorama backdrop 8m wide 5m tall
+- pleated red velour curtain 6m wide 4.5m tall
+- oak tree 3.5m tall with wide leafy canopy and a boxwood hedge 2m long
 - a brick wall 4m wide and 3m tall with a door in the centre and two windows
 - a platform 3m x 2m x 0.6m with stairs on the left and a ramp on the right
-- a stone arch 2m wide and 3m tall
 - a room 5m x 4m x 3m with a door on the left and a window in the back
-- a red wooden shed 2m x 1.5m with a steep grey roof and a green door
-- two stone columns 3m tall
-- a round tower 1.5m diameter and 3m tall with a cone roof
-- a booth 2m x 1m with an open front and a sloped blue roof
-- stairs 1.2m wide and 0.9m high
+- a round tower 1.5m diameter and 3m tall with a cone roof and a door
+- forest backdrop 9m wide 5m tall
+- spiral stairs 2m diameter 3m high
+- a stone gothic arch 2m wide and 3m tall with ivy
 
 # Lights and rigging
 
@@ -639,7 +832,7 @@ These steps are for whoever looks after Stagecraft's source code. They work offl
 
 ## The parts of the program
 
-Stagecraft is a Rust workspace. The text-to-object generator (crates/objectgen) has no screen code: it turns words into a recipe and a recipe into building blocks, and is tested on its own. Its list of keywords (keywords.rs) makes the in-program guide, and cargo run -p stagecraft-objectgen --example keywords prints the tables in this manual. The show-control engine (crates/showcontrol) is separate from the set, scenes and drawing: it holds the workspace, cue lists, carts, cues, group cues, venue connection profiles and the cue state machine, and answers with instructions that the app carries out with its own sound mixer, stage moves, lighting fades, DMX and network senders. docs/ARCHITECTURE.md describes it in detail.
+Stagecraft is a Rust workspace. The text-to-object generator (crates/objectgen) has no screen code: it turns words into a recipe and a recipe into building blocks, and is tested on its own. Everything it can build is in one list (lexicon.rs), which the parser, the in-program guide, this manual's tables and the tests all share; curves.rs, cloth.rs, nature.rs and furniture.rs build the scenic pieces. Nothing is downloaded and no other program is used. cargo run -p stagecraft-objectgen --example keywords prints the tables in this manual. The show-control engine (crates/showcontrol) is separate from the set, scenes and drawing: it holds the workspace, cue lists, carts, cues, group cues, venue connection profiles and the cue state machine, and answers with instructions that the app carries out with its own sound mixer, stage moves, lighting fades, DMX and network senders. docs/ARCHITECTURE.md describes it in detail.
 
 ## Bumping the version
 
@@ -653,7 +846,7 @@ This changes the version everywhere at once (Cargo.toml for every crate, Cargo.l
 - Windows: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 - macOS / Linux: scripts/check.sh
 
-This runs every test – the text-to-object generator (reading descriptions, sizes, door cut-outs, roofs, every keyword), the library, placing and undo, the cue state machine and sequencing, local sound playback through the mixer, the OSC bridge, DMX in and out, the windows' shared show state – then a release build and this manual (cargo run -p stagecraft-manual --release makes docs/Stagecraft-3D-Manual.pdf and docs/MANUAL.md from docs/manual/manual.txt).
+This runs every test – the text-to-object generator (every word in the lexicon, metric and imperial sizes, angles and radii, door cut-outs, roofs, curved walls and arches, backdrops, curtains and scrims, trees and hedges), the library, placing and undo, the cue state machine and sequencing, local sound playback through the mixer, the OSC bridge, DMX in and out, the windows' shared show state – then a release build and this manual (cargo run -p stagecraft-manual --release makes docs/Stagecraft-3D-Manual.pdf and docs/MANUAL.md from docs/manual/manual.txt).
 
 ## Publishing to GitHub
 
