@@ -9,6 +9,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod assembly;
+mod compound;
+mod stagewords;
+mod wallswap;
+mod structbuild;
+mod structcue;
+mod structpanel;
+mod timeline;
+mod partpicker;
 mod audio;
 mod builder;
 mod checks;
@@ -20,7 +29,10 @@ mod dmxout;
 mod gizmo;
 mod helpwin;
 mod inspector;
+mod gearpanel;
 mod joins;
+mod lightplot;
+mod lightpose;
 mod library;
 mod math;
 mod midi;

@@ -98,6 +98,8 @@ pub enum LeftTab {
     Lighting,
     Patch,
     Scenes,
+    Cloths,
+    Gear,
 }
 
 pub struct Builder {
@@ -105,6 +107,18 @@ pub struct Builder {
     pub editing_piece: Option<u32>,
     pub editing_lib: Option<usize>,
     pub preview_on_stage: bool,
+    /// What it's made of (the item's blocks are made from this).
+    pub made_of: crate::assembly::Assembly,
+    pub picker: crate::partpicker::Picker,
+    /// Looking at its parts, rather than at what can be added.
+    pub show_parts: bool,
+}
+
+impl Builder {
+    pub fn new(item: LibItem) -> Builder {
+        let made_of = crate::assembly::Assembly::of(&item);
+        Builder { show_parts: !made_of.is_empty(), made_of, item, editing_piece: None, editing_lib: None, preview_on_stage: true, picker: Default::default() }
+    }
 }
 
 enum Drag {
@@ -339,10 +353,96 @@ impl App {
                             "lights" => LeftTab::Lighting,
                             "patch" => LeftTab::Patch,
                             "scenes" => LeftTab::Scenes,
+                            "cloths" => LeftTab::Cloths,
+                            "gear" => LeftTab::Gear,
                             _ => LeftTab::Library,
                         }
                     }
+                    "timeline" => {
+                        // A test picture of the timeline, playing.
+                        use stagecraft_showcontrol::model::*;
+                        let g = app.new_timeline();
+                        let ps: Vec<crate::model::Piece> = app.state().pieces.iter().take(6).cloned().collect();
+                        for (k, p) in ps.iter().enumerate().skip(3).take(2) {
+                            app.add_piece_bar(g, p.clone(), [0.0, -1.0], 45.0, k as f32 * 0.8, 4.0);
+                        }
+                        let look = app.record_look();
+                        app.add_bar(g, CueAction::Lighting { look: look.clone() }, "Moonlight", 0.5, 3.0);
+                        app.add_bar(g, CueAction::Lighting { look }, "Dawn", 6.0, 4.0);
+                        app.add_bar(g, CueAction::Stage { scene: None, moves: vec![StageMove { what: MoveTarget::BattenHeight(4), value: 5.0 }] }, "Cloth flies in", 2.0, 4.0);
+                        app.add_bar(g, CueAction::Audio(AudioParams::default()), "Thunder", 1.5, 3.5);
+                        app.show_rt.timeline.open = true;
+                    }
+                    "add" => {
+                        if let Some(it) = library::presets().into_iter().find(|x| x.name.to_lowercase().starts_with(&val.replace('_', " "))) {
+                            app.add_piece_from(&it);
+                        }
+                    }
+                    "gear" => {
+                        // A test picture: follow spot on an actor, window gobo, fog, speakers, a scrim.
+                        use crate::model::*;
+                        app.add_cloth(BattenKind::Portal);
+                        app.add_cloth(BattenKind::Gauze);
+                        for k in [LightKind::Fogger, LightKind::LineArray, LightKind::LineArray, LightKind::Subwoofer, LightKind::MicBoom, LightKind::Monitor] {
+                            app.add_fixture(k, crate::rigpanel::Hang::Floor);
+                        }
+                        app.add_fixture(LightKind::Profile, crate::rigpanel::Hang::Foh);
+                        app.add_follow_spot(crate::lightplot::SpotPlace::BioBox);
+                        let who = app.state().pieces.iter().find(|p| p.name.starts_with("Actor")).map(|p| p.id);
+                        let n = app.state().lights.len();
+                        for (i, l) in app.state_mut().lights.iter_mut().enumerate() {
+                            match l.kind {
+                                LightKind::Fogger => l.intensity = 1.0,
+                                LightKind::FollowSpot => (l.track, l.iris, l.intensity) = (who, Iris::FullBody, 1.0),
+                                _ if i + 2 == n => (l.gobo, l.intensity, l.target, l.beam_deg) = (8, 1.0, [-1.5, 1.5, -3.4], 14.0),
+                                k if k.is_lantern() => l.intensity *= 0.15,
+                                _ => {}
+                            }
+                        }
+                        app.sel = 0;
+                    }
+                    "structure" => {
+                        // A test picture of a structure; "open" opens it, a number picks its roof.
+                        app.add_structure(0.0);
+                        let i = app.state().pieces.len() - 1;
+                        let p = &mut app.state_mut().pieces[i];
+                        if let Some(mut s) = p.structure.as_deref().cloned() {
+                            for w in val.split('+') {
+                                if w == "open" {
+                                    s.toggle_open();
+                                }
+                                if let Some(k) = w.parse::<usize>().ok().and_then(|n| crate::compound::RoofStyle::ALL.get(n)) {
+                                    s.roof.active_style = *k;
+                                    s.roof.pitch_deg = k.usual_pitch();
+                                }
+                            }
+                            crate::structbuild::change(p, s);
+                        }
+                        app.focus_selected();
+                    }
                     "builder" => app.open_builder(None),
+                    "bparts" => {
+                        // Test pictures: parts already in the builder, and what's typed in its search.
+                        app.open_builder(None);
+                        if let Some(b) = &mut app.builder {
+                            for w in val.split('+') {
+                                if let Some(i) = stagecraft_objectgen::lexicon::find(&w.replace('_', " ")) {
+                                    b.made_of.add(stagecraft_objectgen::Unit::of_term(i));
+                                }
+                            }
+                            b.made_of.store(&mut b.item);
+                        }
+                    }
+                    "bsearch" => {
+                        if let Some(b) = &mut app.builder {
+                            b.picker.query = val.replace('_', " ");
+                        }
+                    }
+                    "blist" => {
+                        if let Some(b) = &mut app.builder {
+                            b.show_parts = true;
+                        }
+                    }
                     // join=<flat>:<to flat>:<-1 left | 1 right edge>:<fold degrees> (piece numbers)
                     "join" => {
                         let n: Vec<f32> = val.split(':').filter_map(|x| x.parse().ok()).collect();
@@ -689,7 +789,9 @@ impl App {
         let z = -v.stage_depth * 0.45 + ((n * 0.6) % 1.8);
         let p = library::make_piece(item, id, [x, 0.0, z]);
         self.state_mut().pieces.push(p);
-        self.sel = OBJ_PIECE + (self.state().pieces.len() - 1) as u32;
+        let idx = self.state().pieces.len() - 1;
+        self.sel = OBJ_PIECE + idx as u32;
+        self.place_fitting(idx, 0.0);
     }
 
     pub fn duplicate_piece(&mut self, idx: usize) {
@@ -702,6 +804,9 @@ impl App {
             q.name = format!("{} copy", q.name);
             // The copy stands on its own (its original keeps the hinge).
             q.hinged_to = None;
+            if let Some(s) = q.structure.as_mut() {
+                s.id = format!("structure-{}", q.id);
+            }
             self.state_mut().pieces.push(q);
             self.sel = OBJ_PIECE + (self.state().pieces.len() - 1) as u32;
         }
@@ -712,7 +817,13 @@ impl App {
         let kind = sel & OBJ_MASK;
         let idx = (sel & !OBJ_MASK) as usize;
         if kind == OBJ_PIECE && idx < self.state().pieces.len() {
-            self.state_mut().pieces.remove(idx);
+            let id = self.state_mut().pieces.remove(idx).id;
+            // Its channel in the plot goes with it, once no scene has it.
+            if !self.project.scenes.iter().any(|s| s.state.pieces.iter().any(|p| p.id == id)) {
+                for sc in self.project.scenes.iter_mut() {
+                    sc.state.lights.retain(|l| l.piece != Some(id));
+                }
+            }
             self.sel = 0;
         } else if kind == OBJ_LIGHT && idx < self.state().lights.len() {
             self.remove_light(idx);
@@ -814,7 +925,11 @@ impl App {
             ctx.request_repaint();
         }
         crate::joins::apply(self.state_mut());
+        crate::structbuild::follow(self.state_mut());
         self.show_frame(&ctx, dt, now);
+        self.structures_frame(&ctx, dt);
+        self.lights_frame(&ctx);
+        self.poses_frame(&ctx, dt);
         self.warnings = checks::check(&self.project, &self.disp);
 
         // While the start-up screen shows, a key press only closes it.
@@ -829,7 +944,7 @@ impl App {
             // Show & Cue Control: the four-zone operator screen.
             self.operator_ui(ui, now, false);
         } else {
-            egui::Panel::left("left").resizable(true).default_size(300.0).min_size(250.0).show(ui, |ui| {
+            egui::Panel::left("left").resizable(true).default_size(390.0).min_size(350.0).show(ui, |ui| {
                 self.left_panel(ui, now);
             });
             egui::Panel::right("right").resizable(true).default_size(300.0).min_size(250.0).show(ui, |ui| {
@@ -840,6 +955,7 @@ impl App {
             });
         }
         self.show_settings_window(&ctx, now);
+        self.timeline_window(&ctx, now);
         self.live_stage_window(&ctx);
         self.show_player_window(&ctx, now);
         self.quick_cue_window(&ctx);
@@ -1023,6 +1139,8 @@ impl App {
             self.sel = 0;
             // A new scene brings its own positions and lighting.
             self.show_rt.hold = Default::default();
+            self.show_rt.structs.clear();
+            self.show_rt.poses = Default::default();
             self.show_rt.lights = None;
             self.show_rt.light_fade = None;
             // Earlier looks belong to the old scene's rig.

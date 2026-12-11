@@ -265,6 +265,8 @@ pub struct Hold {
     pub revolve: Option<f32>,
     pub pit: Option<f32>,
     pub lift: Option<f32>,
+    /// Lamps, bells and telephones switched by cues, by piece id.
+    pub props: HashMap<u32, f32>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -305,6 +307,11 @@ pub struct Runtime {
     /// Live levels and colours shown instead of the scene's, per fixture.
     pub lights: Option<Vec<(f32, [f32; 3])>>,
     pub hold: Hold,
+    /// Structures the show is moving or holding, by their id.
+    pub structs: HashMap<String, crate::structcue::Held>,
+    /// Where cues have the moving lights.
+    pub poses: crate::lightpose::PoseRun,
+    pub timeline: crate::timeline::Timeline,
     /// The Show workspace (operator screen) is showing.
     pub operator: bool,
     /// Show Mode: editing locked; GO, stop and panic still work.
@@ -372,6 +379,9 @@ impl Default for Runtime {
             light_label: SCENE_AS_SAVED.into(),
             lights: None,
             hold: Hold::default(),
+            structs: HashMap::new(),
+            poses: Default::default(),
+            timeline: Default::default(),
             operator: false,
             show_mode: false,
             container: Container::List(0),

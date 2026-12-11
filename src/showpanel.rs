@@ -145,6 +145,9 @@ impl App {
                 self.prefs.show_states = !self.prefs.show_states;
                 changed = true;
             }
+            if ui.selectable_label(self.show_rt.timeline.open, "🎞 Timeline").on_hover_text("Lights, sound, cloths and set pieces along a clock").clicked() {
+                self.show_rt.timeline.open = !self.show_rt.timeline.open;
+            }
             if changed && !self.test_mode {
                 self.save_prefs(now);
             }
@@ -262,7 +265,7 @@ impl App {
         ui.label(RichText::new("Stage").strong());
         let scene = self.project.scenes.get(self.project.current).map(|s| s.name.clone()).unwrap_or_default();
         ui.label(format!("🎭 {scene}"));
-        let held = !self.show_rt.moves.is_empty() || self.show_rt.hold.revolve.is_some() || self.show_rt.hold.pit.is_some() || self.show_rt.hold.lift.is_some() || self.show_rt.hold.batten_h.iter().any(|h| h.is_some());
+        let held = !self.show_rt.hold.props.is_empty() || !self.show_rt.structs.is_empty() || !self.show_rt.moves.is_empty() || self.show_rt.hold.revolve.is_some() || self.show_rt.hold.pit.is_some() || self.show_rt.hold.lift.is_some() || self.show_rt.hold.batten_h.iter().any(|h| h.is_some());
         if held {
             ui.label(RichText::new(if self.show_rt.moves.is_empty() { "Stage positions held by cues" } else { "Stage moving" }).size(11.0).color(Color32::from_gray(150)));
         }
@@ -802,7 +805,7 @@ impl App {
                     ui.label(if is_ph { RichText::new("▶").strong().size(16.0).color(ACCENT) } else { RichText::new("") });
                     let (fill, glyph, hover) = self.status_of(c);
                     status_disc(ui, fill, glyph, &hover);
-                    ui.label(RichText::new(&c.cue_number).strong());
+                    ui.label(RichText::new(format!("{} {}", c.prefix(), c.cue_number).trim()).strong());
                     ui.horizontal(|ui| {
                         ui.add_space(*depth as f32 * 18.0);
                         if c.is_group() {
@@ -951,7 +954,7 @@ impl App {
         let mut make: Option<(CueAction, &str)> = None;
         for (label, action, name) in [
             ("📉 Fade (volume / pitch)", CueAction::Fade { target: 0, volume_db: -60.0, rate: None, stop: true }, "Fade out sound"),
-            ("🎭 Stage (scene change, flying, revolve, lifts)", CueAction::Stage { scene: None, moves: Vec::new() }, "Stage change"),
+            ("🎭 Stage (scene change, flying, revolve, lifts, lamps, bells, haze)", CueAction::Stage { scene: None, moves: Vec::new() }, "Stage change"),
             ("💡 Lighting (records the current look)", CueAction::Lighting { look }, "Lighting look"),
             ("📡 Network (OSC to QLab, Eos…)", CueAction::Network { patch, host: String::new(), port: 0, address: "/go".into(), args: String::new() }, "Network message"),
             ("🗂 Group", CueAction::Group { mode: GroupMode::Timeline, children: Vec::new() }, "Group"),
@@ -1027,7 +1030,7 @@ impl App {
         let Some(mut c) = ws.find(id).cloned() else { return };
         renumber(&mut c, ws);
         if !c.cue_number.is_empty() {
-            c.cue_number = format!("{}.1", c.cue_number);
+            c.cue_number = ws.sub_number(&c.cue_number, false);
         }
         let cont = ws.locate(id).map(|l| l.container).unwrap_or(Container::List(0));
         let new = c.id;

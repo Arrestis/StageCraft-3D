@@ -14,11 +14,15 @@ use egui::{Color32, RichText, Ui};
 
 /// A place a new fixture can hang.
 #[derive(Clone)]
-enum Hang {
+pub enum Hang {
     Batten(usize),
     Rig(u32),
     Floor,
     Foh,
+    /// On the floor at the foot of the cyc.
+    Groundrow,
+    /// On a new boom, ladder or stand.
+    New(RigKind),
 }
 
 impl App {
@@ -27,7 +31,10 @@ impl App {
         if self.work_mode {
             return 0.0;
         }
-        self.state().lights.iter().filter(|l| l.kind == LightKind::Hazer).map(|l| l.intensity).fold(0.0, f32::max)
+        match &self.show_rt.lights {
+            Some(now) => self.state().lights.iter().zip(now).filter(|(l, _)| l.kind.makes_fog()).map(|(_, n)| n.0).fold(0.0, f32::max),
+            None => self.state().lights.iter().filter(|l| l.kind.makes_fog()).map(|l| l.intensity).fold(0.0, f32::max),
+        }
     }
 
     fn take_id(&mut self) -> u32 {
@@ -148,6 +155,7 @@ impl App {
                         l.focus = s.focus.clone();
                         l.mount = s.mount.clone();
                         l.beam_deg = s.beam_deg;
+                        (l.edge, l.iris, l.track, l.fx, l.prism, l.stack, l.piece) = (s.edge, s.iris, s.track, s.fx, s.prism, s.stack, s.piece);
                     }
                 }
             }
@@ -155,15 +163,32 @@ impl App {
     }
 
     /// Add a fixture to every scene, hung in the given place, and select it.
-    fn add_fixture(&mut self, kind: LightKind, hang: Hang) {
+    pub fn add_fixture(&mut self, kind: LightKind, hang: Hang) {
         let v = self.project.venue.clone();
         let n = self.state().lights.iter().filter(|l| l.kind == kind).count() + 1;
         let mut l = Light { name: format!("{} {n}", kind.short()), kind, beam_deg: kind.default_beam(), ..Default::default() };
-        if kind == LightKind::Hazer || kind == LightKind::Speaker {
-            l.intensity = if kind == LightKind::Hazer { 0.0 } else { 0.8 };
+        if !kind.is_lantern() {
+            l.intensity = if kind.makes_fog() { 0.0 } else { 0.8 };
+        }
+        if kind == LightKind::LineArray {
+            l.stack = 6;
         }
         let d = v.stage_depth;
+        let hang = match hang {
+            Hang::New(k) => {
+                let i = self.add_rig(k);
+                Hang::Rig(self.project.rig[i].id)
+            }
+            h => h,
+        };
         match hang {
+            Hang::New(_) => {}
+            Hang::Groundrow => {
+                let on = self.state().lights.iter().filter(|q| matches!(&q.mount, LightMount::Fixed { position_name, .. } if position_name.contains("Groundrow"))).count();
+                let x = [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0][on % 7] * (v.pros_width / 7.0);
+                l.mount = LightMount::Fixed { pos: [x, 0.15, -(d - 1.3).max(0.5)], position_name: "Groundrow (floor)".into() };
+                l.target = [x, v.pros_height * 0.45, -(d - 0.3)];
+            }
             Hang::Batten(i) => {
                 let dist = self.state().battens.get(i).map(|b| b.dist).unwrap_or(2.0);
                 let x = self.state().lights.iter().filter(|q| matches!(q.mount, LightMount::Batten { index, .. } if index == i)).count() as f32 * 0.5 - 1.0;
@@ -184,11 +209,20 @@ impl App {
             }
             Hang::Floor => {
                 let x = if n % 2 == 0 { -1.5 } else { 1.5 };
-                l.mount = LightMount::Fixed { pos: [x * (v.pros_width * 0.3), 0.3, -d * 0.8], position_name: "Floor".into() };
+                l.mount = LightMount::Fixed { pos: [x * (v.pros_width * 0.3), 0.3, -d * 0.8], position_name: "Floor stand".into() };
                 l.target = [0.0, 1.0, -d * 0.3];
-                if kind == LightKind::Speaker {
-                    l.mount = LightMount::Fixed { pos: [x * (v.pros_width * 0.5 + 0.6), 0.45, 0.4], position_name: "Floor (downstage)".into() };
-                    l.target = [x * 2.0, 1.2, v.house_start_z() + 6.0];
+                let side = x.signum() * (v.pros_width * 0.5 + 0.6);
+                let place = match kind {
+                    LightKind::Hazer | LightKind::Fogger => Some(([side * 0.85, 0.0, -d * 0.6], [0.0, 1.0, -d * 0.3], "Wings")),
+                    LightKind::LineArray => Some(([side, v.pros_height + 0.3, 0.5], [x, 0.0, v.house_start_z() + 6.0], "Hung by the arch")),
+                    LightKind::Monitor => Some(([x, 0.0, -0.4], [x * 0.8, 1.2, -d * 0.6], "Stage edge")),
+                    LightKind::Microphone | LightKind::MicBoom => Some(([x * 0.4, 0.0, -0.9], [x * 0.4, 1.4, -3.0], "On the stage")),
+                    k if !k.is_lantern() => Some(([side, 0.35, 0.4], [x * 2.0, 1.2, v.house_start_z() + 6.0], "Beside the arch")),
+                    _ => None,
+                };
+                if let Some((pos, target, name)) = place {
+                    l.mount = LightMount::Fixed { pos, position_name: name.into() };
+                    l.target = target;
                 }
             }
             Hang::Foh => {
@@ -206,7 +240,7 @@ impl App {
     }
 
     /// Everything a fixture can hang on, for menus.
-    fn hang_places(&self) -> Vec<(String, Hang)> {
+    pub fn hang_places(&self) -> Vec<(String, Hang)> {
         let mut out = Vec::new();
         for r in &self.project.rig {
             if r.kind.holds_fixtures() {
@@ -218,7 +252,10 @@ impl App {
                 out.push((format!("⬆ {} (fly bar)", b.name), Hang::Batten(i)));
             }
         }
-        out.push(("▭ On the stage floor".into(), Hang::Floor));
+        out.push(("┃ Lighting boom (a new one)".into(), Hang::New(RigKind::SideBoom)));
+        out.push(("▥ Lighting ladder (a new one)".into(), Hang::New(RigKind::Ladder)));
+        out.push(("⅄ Floor stand".into(), Hang::Floor));
+        out.push(("▬ Groundrow (floor, by the cyc)".into(), Hang::Groundrow));
         out.push(("🏛 FOH (over the audience)".into(), Hang::Foh));
         out
     }
@@ -316,7 +353,7 @@ impl App {
                 ui.menu_button(format!("+ {}", k.short()), |ui| {
                     ui.label(RichText::new(format!("{} – hang it on:", k.label())).strong());
                     let fp = k.footprint();
-                    ui.label(RichText::new(if fp > 0 { format!("{fp} DMX channel{}", if fp == 1 { "" } else { "s" }) } else { "Audio – not on DMX".into() }).size(11.0).color(Color32::from_gray(150)));
+                    ui.label(RichText::new(if fp > 0 { format!("{fp} DMX channel{}", if fp == 1 { "" } else { "s" }) } else { "Not on DMX".into() }).size(11.0).color(Color32::from_gray(150)));
                     ui.separator();
                     for (n, h) in &places {
                         if ui.button(n).clicked() {
@@ -419,7 +456,7 @@ impl App {
                 ui.separator();
                 ui.label(format!("{n_fix} fixture{} on it", if n_fix == 1 { "" } else { "s" }));
                 ui.horizontal_wrapped(|ui| {
-                    for k in [LightKind::Profile, LightKind::Fresnel, LightKind::Par, LightKind::LedWash, LightKind::MovingSpot, LightKind::MovingBeam, LightKind::Speaker] {
+                    for k in [LightKind::Profile, LightKind::Fresnel, LightKind::Par, LightKind::LedWash, LightKind::MovingSpot, LightKind::MovingBeam, LightKind::Pc, LightKind::SpeakerSmall, LightKind::Speaker, LightKind::SpeakerLarge] {
                         if ui.small_button(format!("+ {}", k.short())).clicked() {
                             add_fix = Some(k);
                         }
@@ -458,6 +495,7 @@ impl App {
         let rig = self.project.rig.clone();
         let battens = self.state().battens.clone();
         let mut rehang: Option<Hang> = None;
+        let mut said: Option<String> = None;
         let mut changed = false;
         {
             let l = &mut self.state_mut().lights[idx];
@@ -465,7 +503,7 @@ impl App {
             ui.separator();
             ui.label(RichText::new("Patch").strong());
             if fp == 0 {
-                ui.label(RichText::new("Audio – not on DMX").color(Color32::from_gray(150)));
+                ui.label(RichText::new("Not on DMX").color(Color32::from_gray(150)));
             } else {
                 egui::Grid::new("dmx_grid").num_columns(2).show(ui, |ui| {
                     ui.label("Channel");
@@ -500,6 +538,24 @@ impl App {
                         }
                     });
                 });
+                ui.horizontal(|ui| {
+                    let id = ui.scope_id().with(("gel_typed", idx));
+                    let mut t: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+                    let e = ui.add(egui::TextEdit::singleline(&mut t).hint_text("type it: L201, R80, congo").desired_width(150.0));
+                    let go = ui.small_button("Use").clicked() || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                    if go {
+                        match crate::lightplot::find_gel(&t) {
+                            Some((name, Some(c))) => (l.gel, l.color, changed) = (name, c, true),
+                            Some((name, None)) => {
+                                said = Some(format!("{name} is noted on the plot. Its colour isn't in the list, so pick one that looks right."));
+                                (l.gel, changed) = (name, true);
+                            }
+                            None => said = Some(format!("There's no gel called “{t}” in the list")),
+                        }
+                        t.clear();
+                    }
+                    ui.data_mut(|d| d.insert_temp(id, t));
+                });
                 if l.kind.takes_gobo() {
                     ui.horizontal(|ui| {
                         ui.label("Gobo");
@@ -533,7 +589,21 @@ impl App {
                 }
             }
         }
+        if let Some(s) = said {
+            let now = ui.input(|i| i.time);
+            self.notify(s, now);
+        }
         if let Some(h) = rehang {
+            let h = match h {
+                Hang::New(k) => {
+                    let i = self.add_rig(k);
+                    self.sel = OBJ_LIGHT + idx as u32;
+                    Hang::Rig(self.project.rig[i].id)
+                }
+                h => h,
+            };
+            let rig = self.project.rig.clone();
+            let depth = self.project.venue.stage_depth;
             let p = light_pos(&self.state().lights[idx], &self.state().battens, &self.project.rig, &self.disp).arr();
             let l = &mut self.state_mut().lights[idx];
             l.mount = match h {
@@ -542,7 +612,9 @@ impl App {
                     let along = rig.iter().find(|r| r.id == id).map(|r| if r.kind.is_upright() { r.length - 0.2 } else { 0.0 }).unwrap_or(0.0);
                     LightMount::Rig { id, along }
                 }
-                Hang::Floor => LightMount::Fixed { pos: [p[0], 0.3, p[2].min(0.0)], position_name: "Floor".into() },
+                Hang::Floor => LightMount::Fixed { pos: [p[0], 0.3, p[2].min(0.0)], position_name: "Floor stand".into() },
+                Hang::Groundrow => LightMount::Fixed { pos: [p[0], 0.15, -(depth - 1.3).max(0.5)], position_name: "Groundrow (floor)".into() },
+                Hang::New(_) => return,
                 Hang::Foh => LightMount::Fixed { pos: [p[0], foh_y, foh_z], position_name: "FOH bar".into() },
             };
             changed = true;

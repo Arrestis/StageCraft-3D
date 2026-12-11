@@ -71,6 +71,10 @@ pub enum Base {
     Cabinet,
     Barrel,
     Chest,
+    // Named architecture (the scenic module), by name: free-standing, thin or round
+    Scenic,
+    ScenicFlat,
+    ScenicRound,
 }
 
 /// Where an object belongs in the library.
@@ -216,6 +220,7 @@ impl Base {
             Base::Cabinet => "Cabinet",
             Base::Barrel => "Barrel",
             Base::Chest => "Chest",
+            Base::Scenic | Base::ScenicFlat | Base::ScenicRound => "Architecture",
         }
     }
     pub fn tag(self) -> Tag {
@@ -226,7 +231,7 @@ impl Base {
             Tree | Stump | Log | Bush | Hedge | Topiary | PottedPlant | Fern | Grass | Flowers | Vine | HangingFoliage | Rock | Cliff => Tag::Nature,
             Platform | Stairs | Ramp | Wagon | Balcony | Rail => Tag::Levels,
             Table | Crate | Desk | Counter | Chair | Sofa | Bed | Shelves | Cabinet | Barrel | Chest => Tag::Furniture,
-            Box | Wall | Column | Arch | Frame | Truss | Beam => Tag::Architecture,
+            Box | Wall | Column | Arch | Frame | Truss | Beam | Scenic | ScenicFlat | ScenicRound => Tag::Architecture,
         }
     }
     /// Has walls that doors and windows can be cut into.
@@ -240,17 +245,21 @@ impl Base {
     /// As deep as it is wide.
     pub fn is_round(self) -> bool {
         use Base::*;
-        matches!(self, Cylinder | Cone | Sphere | Column | Disc | Ring | Dome | Rotunda | SpiralStairs | Tree | Stump | Topiary | PottedPlant | Fern | Barrel)
+        matches!(self, Cylinder | Cone | Sphere | Column | Disc | Ring | Dome | Rotunda | SpiralStairs | Tree | Stump | Topiary | PottedPlant | Fern | Barrel | ScenicRound)
+    }
+    /// Named architecture: what it is comes from its name.
+    pub fn is_named(self) -> bool {
+        matches!(self, Base::Scenic | Base::ScenicFlat | Base::ScenicRound)
     }
     /// Two sizes are width x height.
     pub fn is_thin(self) -> bool {
         use Base::*;
-        matches!(self, Wall | Arch | Frame | CurvedWall | SCurve | Backdrop | Cyc | Curtain | Border | Vine | HangingFoliage | Rail | Hedge | Shelves | Cabinet)
+        matches!(self, Wall | Arch | Frame | CurvedWall | SCurve | Backdrop | Cyc | Curtain | Border | Vine | HangingFoliage | Rail | Hedge | Shelves | Cabinet | ScenicFlat)
     }
     /// One size is how tall it is.
     pub fn is_tall(self) -> bool {
         use Base::*;
-        matches!(self, Column | Cylinder | Cone | Stairs | CurvedStairs | SpiralStairs | Tree | Topiary | PottedPlant | Fern | Rotunda | Balcony | Barrel)
+        matches!(self, Column | Cylinder | Cone | Stairs | CurvedStairs | SpiralStairs | Tree | Topiary | PottedPlant | Fern | Rotunda | Balcony | Barrel | ScenicRound)
     }
     /// Grows in proportion when only one size is given.
     pub fn keeps_shape(self) -> bool {
@@ -486,6 +495,8 @@ pub fn default_size(b: Base) -> (f32, f32, f32) {
         Base::Cabinet => (1.0, 0.45, 1.1),
         Base::Barrel => (0.6, 0.6, 0.9),
         Base::Chest => (0.9, 0.5, 0.55),
+        Base::Scenic | Base::ScenicRound => (1.0, 1.0, 1.0),
+        Base::ScenicFlat => (2.4, 0.2, 2.4),
     }
 }
 

@@ -22,6 +22,11 @@ pub struct Mat {
     pub emissive: f32,
     /// 1 = solid; lower lets what's behind show through, like gauze.
     pub alpha: f32,
+    /// A painted pattern (`model::TexturePattern`), and the block it is painted on: its corner
+    /// and its turn, so the pattern moves with it.
+    pub pat: u8,
+    pub org: V3,
+    pub ang: f32,
 }
 
 /// Which of a 4 x 4 patch of dots a see-through surface covers.
@@ -68,9 +73,56 @@ pub struct ShadeLight {
     pub tan_half: f32,
 }
 
+/// How light or dark a painted pattern is at (u, v) metres across a surface.
+pub fn pattern(pat: u8, u: f32, v: f32) -> f32 {
+    let hash = |a: f32, b: f32| ((a * 12.9898 + b * 78.233).sin() * 43758.547).fract().abs();
+    let blocks = |w: f32, h: f32, gap: f32, line: f32, vary: f32| {
+        let row = (v / h).floor();
+        let x = u / w + if row.rem_euclid(2.0) < 1.0 { 0.0 } else { 0.5 };
+        let (fx, fy) = (x.rem_euclid(1.0) * w, v.rem_euclid(h));
+        if fx < gap || fy < gap { line } else { 1.0 - vary * hash(x.floor(), row) }
+    };
+    match pat {
+        1 => blocks(0.24, 0.085, 0.014, 1.45, 0.35),
+        2 => {
+            let w = 0.14;
+            if u.rem_euclid(w) < 0.01 { 0.45 } else { 1.0 - 0.18 * hash((u / w).floor(), 3.0) }
+        }
+        3 => blocks(0.5, 0.26, 0.016, 0.5, 0.25),
+        4 => {
+            let d = v.rem_euclid(0.16) / 0.16;
+            blocks(0.2, 0.16, 0.008, 0.5, 0.2) * (0.72 + 0.28 * d)
+        }
+        5 => if u.rem_euclid(0.24) < 0.12 { 1.0 } else { 0.55 },
+        6 => if ((u / 0.3).floor() + (v / 0.3).floor()).rem_euclid(2.0) < 1.0 { 1.0 } else { 0.4 },
+        7 => {
+            // Wallpaper: a repeating leaf.
+            let row = (v / 0.36).floor();
+            let x = (u / 0.28 + if row.rem_euclid(2.0) < 1.0 { 0.0 } else { 0.5 }).rem_euclid(1.0) * 2.0 - 1.0;
+            let y = (v / 0.36).rem_euclid(1.0) * 2.0 - 1.0;
+            let r = x.abs() * 1.3 + y * y;
+            if (0.35..0.5).contains(&r) || r < 0.12 { 0.74 } else { 1.0 }
+        }
+        _ => 1.0,
+    }
+}
+
 /// How much light a gobo lets through at (s, t) across the beam (-1..1 = beam edge).
 pub fn gobo_mask(gobo: u8, s: f32, t: f32) -> f32 {
+    if gobo >= 100 {
+        // Through a prism: three pictures, spread out.
+        let m = |a: f32| {
+            let (x, y) = a.to_radians().sin_cos();
+            gobo_mask(gobo - 100, (s - 0.3 * x) * 1.8, (t - 0.3 * y) * 1.8) * if ((s - 0.3 * x).powi(2) + (t - 0.3 * y).powi(2)) < 0.31 { 1.0 } else { 0.0 }
+        };
+        return (m(0.0) + m(120.0) + m(240.0)).min(1.0);
+    }
+    let lit = |x: bool| if x { 1.0 } else { 0.02 };
     match gobo {
+        7 => lit(s.abs() < 0.62 && t.abs() < 0.62 && s.abs() > 0.04 && t.abs() > 0.04),
+        8 => lit(s.abs() < 0.46 && t > -0.75 && (t < 0.2 || s * s + (t - 0.2).powi(2) < 0.2116) && s.abs() > 0.035 && (t + 0.25).abs() > 0.035),
+        9 => lit(s.abs() < 0.34 && t.abs() < 0.8 && !(s > 0.2 && s < 0.27 && t.abs() < 0.04) && !(s.abs() < 0.2 && s.abs() > 0.17 && (t - 0.35).abs() < 0.28)),
+        10 => lit((s.abs() < 0.11 && t.abs() < 0.8) || ((t - 0.28).abs() < 0.11 && s.abs() < 0.5)),
         1 => {
             // Leaf breakup: overlapping blobs.
             let a = (s * 9.0 + (t * 5.0).sin() * 1.6).sin() * (t * 8.0 + (s * 6.0).sin() * 1.4).sin();
@@ -149,6 +201,9 @@ impl Geo {
             flags,
             emissive: 0.0,
             alpha: 1.0,
+            pat: 0,
+            org: V3::ZERO,
+            ang: 0.0,
         });
         (self.mats.len() - 1) as u32
     }
@@ -608,6 +663,14 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
                     nrm = -nrm;
                 }
                 let mut alb = m.albedo;
+                if m.pat > 0 {
+                    let (q, n) = ((p - m.org).rot_y(-m.ang), nrm.rot_y(-m.ang));
+                    let (u, v) = if n.y.abs() > 0.8 { (q.x, q.z) } else if n.x.abs() > n.z.abs() { (q.z, q.y) } else { (q.x, q.y) };
+                    let k = pattern(m.pat, u, v);
+                    for c in alb.iter_mut() {
+                        *c *= k;
+                    }
+                }
                 if st.grid && (m.flags & F_DECK_GRID) != 0 && nrm.y > 0.5 {
                     let step = st.grid_step;
                     let lw = 0.012 + 0.0015 * (p - cm.eye).len().min(40.0);

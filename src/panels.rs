@@ -136,6 +136,10 @@ impl App {
                     self.apply_cam_preset(p, true, aspect);
                 }
             }
+            ui.separator();
+            if ui.selectable_label(self.show_rt.timeline.open, "🎞 Timeline").on_hover_text("Lights, sound, cloths and set pieces along a clock").clicked() {
+                self.show_rt.timeline.open = !self.show_rt.timeline.open;
+            }
         });
         ui.horizontal_wrapped(|ui| {
             self.workspace_bar(ui);
@@ -240,8 +244,8 @@ impl App {
     // ------------------------------------------------------------------ left panel
     pub fn left_panel(&mut self, ui: &mut Ui, now: f64) {
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            for (t, l) in [(LeftTab::Venue, "🏛 Venue"), (LeftTab::Library, "🛋 Pieces"), (LeftTab::Lighting, "💡 Lights"), (LeftTab::Patch, "🔌 Patch"), (LeftTab::Scenes, "🎬 Scenes")] {
+        ui.horizontal_wrapped(|ui| {
+            for (t, l) in [(LeftTab::Venue, "🏛 Venue"), (LeftTab::Library, "🛋 Pieces"), (LeftTab::Lighting, "💡 Lights"), (LeftTab::Patch, "🔌 Patch"), (LeftTab::Scenes, "🎬 Scenes"), (LeftTab::Cloths, "🎭 Cloths"), (LeftTab::Gear, "🔊 Audio & FX")] {
                 if ui.selectable_label(self.tab == t, RichText::new(l).size(13.5)).clicked() {
                     self.tab = t;
                 }
@@ -254,6 +258,8 @@ impl App {
             LeftTab::Lighting => self.lighting_tab(ui, now),
             LeftTab::Patch => self.patch_tab(ui, now),
             LeftTab::Scenes => self.scenes_tab(ui, now),
+            LeftTab::Cloths => self.cloths_tab(ui, now),
+            LeftTab::Gear => self.gear_tab(ui, now),
         });
     }
 
@@ -413,6 +419,9 @@ impl App {
         if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(RichText::new("🛠 Build Custom Piece…").size(15.0).strong())).clicked() {
             self.open_builder(None);
         }
+        if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("🏠 Add a House on Wheels")).on_hover_text("A building with a porch, doors that open, wheels with brakes and a roof you can swap").clicked() {
+            self.add_structure(now);
+        }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label("🔍");
@@ -504,7 +513,7 @@ impl App {
                 }
                 1 => {
                     let it = self.project.custom_library[i].clone();
-                    self.builder = Some(Builder { item: it, editing_piece: None, editing_lib: Some(i), preview_on_stage: true });
+                    self.builder = Some(Builder { editing_lib: Some(i), ..Builder::new(it) });
                 }
                 2 => {
                     let mut it = self.project.custom_library[i].clone();
@@ -543,17 +552,27 @@ impl App {
                 }
             }
         });
+        if ui.button("🔢 Number the plot (PS to OP)").on_hover_text("Names the bars FOH1… and LX1… out from the proscenium, and numbers every lantern from the furthest FOH on prompt side, across to OP, then upstage").clicked() {
+            self.number_plot(now);
+        }
         self.fixture_section(ui);
+        self.follow_spot_section(ui, now);
         self.rig_section(ui);
         heading(ui, "Fixtures in this scene");
         ui.add_space(4.0);
         let mut select = None;
         let sel = self.sel;
-        for (i, l) in self.state_mut().lights.iter_mut().enumerate() {
+        let mut order: Vec<usize> = (0..self.state().lights.len()).filter(|i| self.state().lights[*i].kind.is_lantern()).collect();
+        order.sort_by_key(|i| self.state().lights[*i].dmx.channel);
+        for i in order {
+            let l = &mut self.state_mut().lights[i];
             ui.horizontal(|ui| {
                 let c = Color32::from_rgb((l.color[0] * 255.0) as u8, (l.color[1] * 255.0) as u8, (l.color[2] * 255.0) as u8);
                 let (r, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
                 ui.painter().circle_filled(r.center(), 6.0, c);
+                if l.dmx.channel > 0 {
+                    ui.label(RichText::new(format!("{:>2}", l.dmx.channel)).monospace().size(11.0));
+                }
                 if ui.selectable_label(sel == OBJ_LIGHT + i as u32, &l.name).clicked() {
                     select = Some(i);
                 }

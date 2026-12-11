@@ -76,9 +76,25 @@ impl App {
         let Some(c) = self.project.workspace.find_mut(id) else { return };
         let timed = c.action.is_timed() || matches!(c.action, CueAction::Audio(_));
         let has_sound = c.action.audio().is_some();
+        let (mut sub, mut sort, mut by_scene) = (None, false, false);
         egui::Grid::new("basics").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
             ui.label("Cue number");
-            ui.add(egui::TextEdit::singleline(&mut c.cue_number).desired_width(90.0));
+            ui.horizontal(|ui| {
+                ui.label(c.prefix());
+                ui.add(egui::TextEdit::singleline(&mut c.cue_number).desired_width(70.0));
+                if ui.small_button("+ .1").on_hover_text("Add a sub-cue numbered like 27.1").clicked() {
+                    sub = Some(false);
+                }
+                if ui.small_button("+ a").on_hover_text("Add a sub-cue lettered like 27a").clicked() {
+                    sub = Some(true);
+                }
+            });
+            ui.end_row();
+            ui.label("The whole list");
+            ui.horizontal(|ui| {
+                sort = ui.small_button("Put in number order").clicked();
+                by_scene = ui.small_button("Number by scene").on_hover_text("101, 102… in scene 1, 201… from the cue that goes to scene 2").clicked();
+            });
             ui.end_row();
             ui.label("Cue name");
             ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(f32::INFINITY));
@@ -139,6 +155,32 @@ impl App {
         });
         ui.label("Notes (shown in the masthead when it's on standby)");
         ui.add(egui::TextEdit::multiline(&mut c.notes).desired_rows(3).desired_width(f32::INFINITY));
+        let look = self.record_look();
+        let ws = &mut self.project.workspace;
+        let cont = ws.locate(id).map(|l| l.container);
+        if let (Some(letters), Some(cont), Some(mut k)) = (sub, cont, ws.find(id).cloned()) {
+            k.cue_number = ws.sub_number(&k.cue_number, letters);
+            k.id = ws.take_id();
+            // A lighting sub-cue records the look showing now.
+            if let CueAction::Lighting { look: l } = &mut k.action {
+                *l = look;
+            }
+            if let CueAction::Group { children, .. } = &mut k.action {
+                children.clear();
+            }
+            // After the sub-cues already there.
+            let after = ws.rows(cont).iter().filter(|(_, c)| stagecraft_showcontrol::model::number_cmp(&c.cue_number, &k.cue_number).is_lt() && !c.cue_number.is_empty()).map(|x| x.1.id).last().filter(|_| ws.locate(id).map(|l| l.parent.is_none()).unwrap_or(false));
+            let new = k.id;
+            ws.insert_after(Some(after.unwrap_or(id)), cont, k);
+            self.show_rt.sel = Some(new);
+        } else if let Some(cont) = cont {
+            if sort {
+                ws.sort_numbers(cont);
+            }
+            if by_scene {
+                ws.number_by_scene(cont);
+            }
+        }
     }
 
     fn triggers_tab(&mut self, ui: &mut Ui, id: CueId, out: &mut Actions) {
@@ -203,13 +245,26 @@ impl App {
         for (wid, _) in &winches {
             cur_values.push((MoveTarget::Winch(*wid), self.stage_value(MoveTarget::Winch(*wid))));
         }
+        let mut props: Vec<(u32, String)> = Vec::new();
+        for p in self.project.scenes.iter().flat_map(|s| &s.state.pieces) {
+            if p.practical.is_some() && !props.iter().any(|x| x.0 == p.id) {
+                props.push((p.id, p.name.clone()));
+            }
+        }
+        for (pid, _) in &props {
+            cur_values.push((MoveTarget::Prop(*pid), self.stage_value(MoveTarget::Prop(*pid))));
+        }
+        let gear: Vec<(usize, String)> = self.state().lights.iter().enumerate().filter(|(_, l)| l.kind.makes_fog()).map(|(i, l)| (i, l.name.clone())).collect();
+        for (i, _) in &gear {
+            cur_values.push((MoveTarget::Equipment(*i), self.stage_value(MoveTarget::Equipment(*i))));
+        }
         let look_now = self.record_look();
         let quick_looks: Vec<(String, Vec<LightLevel>)> = ["Warm interior", "Bright day", "Sunset", "Moonlight", "Dramatic side", "Blackout"]
             .iter()
             .map(|n| {
                 let mut st = self.state().clone();
                 crate::sample::apply_look(&mut st, n);
-                (n.to_string(), st.lights.iter().map(|l| LightLevel { name: l.name.clone(), intensity: l.intensity, color: l.color }).collect())
+                (n.to_string(), st.lights.iter().map(|l| LightLevel { name: l.name.clone(), intensity: l.intensity, color: l.color, pose: None }).collect())
             })
             .collect();
         let audio_info = match self.project.workspace.find(id).and_then(|c| c.action.audio().cloned()) {
@@ -281,6 +336,8 @@ impl App {
                         MoveTarget::Revolve => "⟳ Revolve angle".into(),
                         MoveTarget::PitLift => "🎻 Pit lift".into(),
                         MoveTarget::StageLift => "⬍ Stage lift".into(),
+                        MoveTarget::Prop(pid) => format!("🔔 {}", props.iter().find(|w| w.0 == pid).map(|w| w.1.as_str()).unwrap_or("a prop")),
+                        MoveTarget::Equipment(i) => format!("💨 {}", gear.iter().find(|w| w.0 == i).map(|w| w.1.as_str()).unwrap_or("equipment")),
                         MoveTarget::Winch(wid) => format!("⚙ {} cable", winches.iter().find(|w| w.0 == wid).map(|w| w.1.as_str()).unwrap_or("winch")),
                     }
                 };
@@ -291,6 +348,9 @@ impl App {
                         match m.what {
                             MoveTarget::BattenOpen(_) => {
                                 ui.add(egui::Slider::new(&mut m.value, 0.0..=1.0).custom_formatter(|v, _| if v < 0.01 { "closed".into() } else if v > 0.99 { "open".into() } else { format!("{:.0}%", v * 100.0) }));
+                            }
+                            MoveTarget::Prop(_) | MoveTarget::Equipment(_) => {
+                                ui.add(egui::Slider::new(&mut m.value, 0.0..=1.0).custom_formatter(|v, _| if v < 0.01 { "off".into() } else if v > 0.99 { "on".into() } else { format!("{:.0}%", v * 100.0) }));
                             }
                             MoveTarget::Revolve => {
                                 ui.add(egui::DragValue::new(&mut m.value).speed(1.0).range(-3600.0..=3600.0).suffix("°"));
@@ -328,6 +388,7 @@ impl App {
                                         1.0
                                     }
                                 }
+                                MoveTarget::Prop(_) | MoveTarget::Equipment(_) => if *val > 0.5 { 0.0 } else { 1.0 },
                                 MoveTarget::Revolve => *val + 90.0,
                                 _ => *val,
                             };

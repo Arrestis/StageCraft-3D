@@ -6,7 +6,7 @@
 //! this one list, so they can't disagree.
 
 use crate::kinds::{Base, Style};
-use crate::recipe::FinishKind;
+use crate::recipe::{FinishKind, Place};
 
 /// Headings of the Build Keywords guide that hold things (the rest hold describing words).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +18,30 @@ pub enum Cat {
     Platforms,
     Stairs,
     Furniture,
+    Arches,
+    Doors,
+    Roofs,
+    Details,
+}
+
+impl Cat {
+    /// In the order of the Build Custom Piece catalogue.
+    pub const ALL: [Cat; 11] = [Cat::Stairs, Cat::Arches, Cat::Walls, Cat::Doors, Cat::Roofs, Cat::Details, Cat::Curved, Cat::Platforms, Cat::Furniture, Cat::Nature, Cat::Drops];
+    pub fn label(self) -> &'static str {
+        match self {
+            Cat::Walls => "Walls & flats",
+            Cat::Curved => "Curves",
+            Cat::Drops => "Curtains & drops",
+            Cat::Nature => "Plants & rocks",
+            Cat::Platforms => "Platforms & bridges",
+            Cat::Stairs => "Stairs & ladders",
+            Cat::Furniture => "Furniture",
+            Cat::Arches => "Arches & columns",
+            Cat::Doors => "Doors & windows",
+            Cat::Roofs => "Roofs & buildings",
+            Cat::Details => "Fences & features",
+        }
+    }
 }
 
 /// One thing the generator can build.
@@ -35,6 +59,8 @@ pub struct Term {
     pub finish: Option<(FinishKind, [u8; 3])>,
     /// How far round it goes, in degrees (0 = straight, or the usual for its kind).
     pub arc: f32,
+    /// Where it goes when added to something else (None = the usual for its kind).
+    pub place: Option<Place>,
     pub what: &'static str,
     /// A prompt to try ("" = just the first word).
     pub example: &'static str,
@@ -57,7 +83,7 @@ type Size = (f32, f32, f32);
 type Fin = (FinishKind, [u8; 3]);
 
 const fn t(cat: Cat, words: &'static [&'static str], base: Base, label: &'static str, what: &'static str) -> Term {
-    Term { words, cat, base, style: Style::Plain, label, size: None, finish: None, arc: 0.0, what, example: "" }
+    Term { words, cat, base, style: Style::Plain, label, size: None, finish: None, arc: 0.0, place: None, what, example: "" }
 }
 impl Term {
     const fn s(mut self, s: Style) -> Term {
@@ -76,6 +102,10 @@ impl Term {
     }
     const fn a(mut self, deg: f32) -> Term {
         self.arc = deg;
+        self
+    }
+    const fn p(mut self, p: Place) -> Term {
+        self.place = Some(p);
         self
     }
     const fn e(mut self, e: &'static str) -> Term {
@@ -227,6 +257,156 @@ pub static TERMS: &[Term] = &[
     t(Furniture, &["crate"], B::Crate, "Crate", "A wooden crate").e("a crate 60cm"),
     t(Furniture, &["barrel", "cask", "keg"], B::Barrel, "Barrel", "A barrel with iron hoops"),
     t(Furniture, &["chest", "treasure chest"], B::Chest, "Chest", "A chest with a lid that opens"),
+    // ------------------------------------------------------------ named architecture (scenic/)
+    t(Cat::Stairs, &["l shaped stairs", "quarter turn stairs", "corner stairs"], B::Scenic, "L-shaped stairs", "Stairs that turn a corner at a landing").z(3.0, 3.0, 2.16).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["switchback stairs", "u shaped stairs", "half turn stairs", "dogleg stairs"], B::Scenic, "Switchback stairs", "Up, a landing, then back the other way").z(2.2, 3.0, 2.52).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["t shaped stairs", "split stairs", "bifurcated stairs", "imperial stairs"], B::Scenic, "T-shaped stairs", "One flight that splits left and right").z(5.0, 3.2, 2.16).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["double stairs", "double staircase"], B::Scenic, "Double stairs", "A flight from each side up to a middle landing").z(4.6, 1.2, 1.44).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["horseshoe stairs", "horseshoe staircase"], B::ScenicRound, "Horseshoe stairs", "Two curved flights meeting at the top").z(4.4, 4.4, 1.8).f(F::Stone, [176, 170, 158]),
+    t(Cat::Stairs, &["grand staircase", "sweeping staircase", "ballroom stairs"], B::Scenic, "Grand staircase", "Wide stairs that flare out, with carpet and banisters").z(4.0, 3.6, 2.16).f(F::Painted, [236, 232, 224]),
+    t(Cat::Stairs, &["winder stairs", "winders", "kite stairs"], B::Scenic, "Winder stairs", "Stairs that turn a corner on wedge-shaped treads").z(2.6, 2.6, 2.16).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["helical stairs", "helical staircase", "open spiral staircase"], B::ScenicRound, "Helical stairs", "A spiral with no pole in the middle").z(3.2, 3.2, 3.0).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["floating stairs", "open stairs", "cantilever stairs"], B::Scenic, "Floating stairs", "Treads with nothing between them, on one beam").z(1.1, 3.0, 1.98).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["paddle stairs", "space saver stairs", "alternating tread stairs"], B::Scenic, "Paddle stairs", "Very steep stairs, a half tread for each foot").z(0.8, 1.6, 2.4).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["stoop", "front steps", "porch steps"], B::Scenic, "Stoop", "Steps up to a front door, with iron rails").z(1.8, 1.8, 0.72).f(F::Stone, [176, 170, 158]),
+    t(Cat::Stairs, &["escape stairs", "backstage stairs", "get off stairs"], B::Scenic, "Escape stairs", "Off-stage steps with rails and a top landing").z(0.9, 3.2, 1.8).f(F::Timber, [140, 96, 60]),
+    t(Cat::Stairs, &["fire escape", "fire stairs"], B::Scenic, "Fire escape", "Iron balconies and ladders up a building").z(3.0, 1.2, 5.2).f(F::Steel, [58, 60, 66]),
+    t(Cat::Stairs, &["ladder", "leaning ladder"], B::Scenic, "Ladder", "A ladder leaning back").z(0.5, 0.8, 3.0).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["stepladder", "step ladder"], B::Scenic, "Stepladder", "A folding ladder that stands on its own").z(0.6, 1.1, 1.8).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["ships ladder", "ship ladder", "companionway"], B::Scenic, "Ship's ladder", "A steep ladder-stair with rails").z(0.8, 1.2, 2.4).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["newel post"], B::ScenicRound, "Newel post", "The post at the foot of a banister").z(0.18, 0.18, 1.2).f(F::Wood, [156, 112, 72]),
+    t(Cat::Stairs, &["spiral ramp", "helical ramp"], B::ScenicRound, "Spiral ramp", "A slope winding round a drum").z(4.0, 4.0, 2.0).f(F::Painted, [198, 188, 164]),
+    t(Cat::Stairs, &["gangway", "gangplank"], B::Scenic, "Gangway", "A sloping walkway with rope rails").z(1.0, 4.0, 1.2).f(F::Wood, [156, 112, 72]),
+    t(Cat::Platforms, &["bleachers", "tiered seating", "choir risers", "grandstand"], B::Scenic, "Bleachers", "Rows of steps to sit or stand on").z(4.0, 2.4, 1.2).f(F::Painted, [198, 188, 164]),
+    t(Cat::Platforms, &["amphitheatre steps", "amphitheater steps"], B::Scenic, "Amphitheatre steps", "Half-round steps spreading to the audience").z(5.0, 2.5, 0.9).f(F::Stone, [176, 170, 158]),
+    t(Cat::Platforms, &["ziggurat", "stepped pyramid", "step pyramid"], B::Scenic, "Ziggurat", "A pyramid of steps").z(4.0, 4.0, 2.4).f(F::Stone, [196, 172, 126]),
+    t(Cat::Platforms, &["landing", "stair landing"], B::Scenic, "Landing", "A small deck on legs with a back rail").z(1.4, 1.2, 1.8).f(F::Timber, [140, 96, 60]),
+    t(Cat::Platforms, &["catwalk", "walkway"], B::Scenic, "Catwalk", "A high walkway with rails both sides").z(5.0, 0.9, 2.6).f(F::Steel, [58, 60, 66]),
+    t(Cat::Platforms, &["mezzanine", "gallery", "loft"], B::Scenic, "Mezzanine", "An upper floor on posts, with stairs").z(5.0, 2.4, 2.4).f(F::Timber, [140, 96, 60]),
+    t(Cat::Platforms, &["footbridge", "bridge", "arched bridge"], B::Scenic, "Footbridge", "A humped bridge with rails").z(4.0, 1.2, 2.0).f(F::Timber, [140, 96, 60]),
+    t(Cat::Platforms, &["drawbridge"], B::Scenic, "Drawbridge", "A plank bridge on chains under a stone gate").z(2.4, 3.0, 3.4).f(F::Stone, [176, 170, 158]),
+    t(Cat::Platforms, &["jetty", "pier deck", "dock", "boardwalk"], B::Scenic, "Jetty", "A wooden landing place on posts").z(4.0, 1.6, 0.5).f(F::Timber, [140, 96, 60]),
+    t(Cat::Arches, &["horseshoe arch", "moorish arch", "keyhole arch"], B::ScenicFlat, "Horseshoe arch", "A round arch that pinches in at the bottom").z(2.4, 0.4, 3.0).f(F::Plaster, [214, 176, 130]),
+    t(Cat::Arches, &["ogee arch", "onion arch", "arabian arch"], B::ScenicFlat, "Ogee arch", "An S-curved arch with a pointed tip").z(2.4, 0.4, 3.0).f(F::Plaster, [226, 202, 160]),
+    t(Cat::Arches, &["trefoil arch", "clover arch"], B::ScenicFlat, "Trefoil arch", "A church arch with three lobes").z(2.4, 0.4, 3.0).f(F::Stone, [176, 170, 158]),
+    t(Cat::Arches, &["tudor arch"], B::ScenicFlat, "Tudor arch", "A low, wide pointed arch").z(2.4, 0.4, 3.0).f(F::Stone, [176, 170, 158]),
+    t(Cat::Arches, &["segmental arch", "shallow arch", "bridge arch"], B::ScenicFlat, "Segmental arch", "A wide arch with a gentle curve").z(2.4, 0.4, 3.0).f(F::Brick, [158, 80, 62]),
+    t(Cat::Arches, &["parabolic arch", "catenary arch"], B::ScenicFlat, "Parabolic arch", "A tall smooth modern arch").z(2.4, 0.4, 3.0).f(F::Painted, [236, 232, 224]),
+    t(Cat::Arches, &["moon gate", "moon door", "circle doorway"], B::ScenicFlat, "Moon gate", "A round hole to walk through").z(3.0, 0.3, 2.9).f(F::Painted, [236, 232, 224]),
+    t(Cat::Arches, &["torii gate", "torii", "japanese gate"], B::ScenicFlat, "Torii gate", "A red Japanese gate").z(3.4, 0.5, 3.0).f(F::Painted, [186, 52, 40]),
+    t(Cat::Arches, &["triumphal arch", "roman arch", "victory arch"], B::ScenicFlat, "Triumphal arch", "A monument with one big arch and two small").z(5.0, 1.2, 4.6).f(F::Stone, [222, 218, 210]),
+    t(Cat::Arches, &["palladian arch", "venetian arch", "serliana"], B::ScenicFlat, "Palladian arch", "A round arch with a square opening each side").z(4.4, 0.5, 3.6).f(F::Stone, [222, 218, 210]),
+    t(Cat::Arches, &["arcade", "row of arches", "cloister"], B::ScenicFlat, "Arcade", "A row of arches").z(6.0, 0.4, 3.0).f(F::Stone, [176, 170, 158]),
+    t(Cat::Arches, &["loggia", "covered gallery"], B::Scenic, "Loggia", "A row of arches with a wall and roof behind").z(6.0, 1.8, 3.0).f(F::Plaster, [224, 196, 152]),
+    t(Cat::Arches, &["ruined arch", "broken arch", "ruins"], B::ScenicFlat, "Ruined arch", "A crumbling arch and fallen stones").z(3.2, 0.6, 3.4).f(F::Stone, [176, 170, 158]),
+    t(Cat::Arches, &["trilithon", "standing stones", "stonehenge"], B::ScenicFlat, "Trilithon", "Two great stones with one across the top").z(2.8, 0.7, 3.2).f(F::Stone, [176, 170, 158]),
+    t(Cat::Arches, &["colonnade", "row of columns"], B::ScenicFlat, "Colonnade", "A row of columns under a beam").z(6.0, 0.6, 3.4).f(F::Stone, [222, 218, 210]),
+    t(Cat::Arches, &["doric column", "greek column", "fluted column"], B::ScenicRound, "Doric column", "A plain fluted column").z(0.5, 0.5, 3.0).f(F::Stone, [222, 218, 210]),
+    t(Cat::Arches, &["ionic column", "scroll column"], B::ScenicRound, "Ionic column", "A column with scrolls at the top").z(0.5, 0.5, 3.0).f(F::Stone, [222, 218, 210]),
+    t(Cat::Arches, &["corinthian column", "leafy column"], B::ScenicRound, "Corinthian column", "A column with leaves at the top").z(0.5, 0.5, 3.2).f(F::Stone, [222, 218, 210]),
+    t(Cat::Arches, &["twisted column", "barley twist column", "solomonic column"], B::ScenicRound, "Twisted column", "A column like a corkscrew").z(0.45, 0.45, 2.8).f(F::Painted, [176, 138, 70]),
+    t(Cat::Arches, &["half column", "engaged column"], B::Scenic, "Half column", "Half a round column, against a wall").z(0.5, 0.28, 2.8).f(F::Stone, [222, 218, 210]),
+    t(Cat::Arches, &["broken column", "ruined column"], B::ScenicRound, "Broken column", "A snapped column and fallen stones").z(0.6, 0.6, 1.8).f(F::Stone, [176, 170, 158]),
+    t(Cat::Arches, &["obelisk"], B::ScenicRound, "Obelisk", "A tall tapering stone with a gold tip").z(0.9, 0.9, 4.0).f(F::Stone, [176, 170, 158]),
+    t(Cat::Arches, &["pier", "square column", "gatepost"], B::Scenic, "Pier", "A square stone post with a cap").z(0.6, 0.6, 2.4).f(F::Stone, [176, 170, 158]),
+    t(Cat::Arches, &["buttress"], B::Scenic, "Buttress", "A stepped stone support against a wall").z(0.6, 1.2, 3.6).f(F::Stone, [176, 170, 158]),
+    t(Cat::Arches, &["flying buttress"], B::Scenic, "Flying buttress", "A stone prop arching up to a wall").z(0.6, 3.0, 4.0).f(F::Stone, [176, 170, 158]),
+    t(Cat::Walls, &["door flat"], B::ScenicFlat, "Door flat", "A flat with a door in it").z(1.5, 0.08, 2.4).f(F::Painted, [198, 188, 164]),
+    t(Cat::Walls, &["window flat"], B::ScenicFlat, "Window flat", "A flat with a window in it").z(1.5, 0.08, 2.4).f(F::Painted, [198, 188, 164]),
+    t(Cat::Walls, &["arch flat", "archway flat"], B::ScenicFlat, "Arch flat", "A flat with a round-topped opening").z(1.8, 0.08, 2.4).f(F::Painted, [198, 188, 164]),
+    t(Cat::Walls, &["corner wall", "return flat", "l shaped wall"], B::Scenic, "Corner wall", "Two walls meeting at a corner").z(2.4, 1.6, 2.6).f(F::Painted, [198, 188, 164]),
+    t(Cat::Walls, &["jogged wall", "zigzag wall", "jog"], B::Scenic, "Jogged wall", "A wall that steps in and out").z(4.0, 0.5, 2.6).f(F::Painted, [198, 188, 164]),
+    t(Cat::Walls, &["folding screen", "dressing screen", "room divider", "triptych"], B::ScenicFlat, "Folding screen", "A hinged screen that stands in a zigzag").z(2.0, 0.4, 1.8).f(F::Canvas, [196, 178, 140]),
+    t(Cat::Walls, &["periaktos", "periaktoi"], B::ScenicRound, "Periaktos", "A turning piece with a picture on each side").z(1.6, 1.6, 3.0).f(F::Canvas, [226, 214, 186]),
+    t(Cat::Walls, &["ground row", "cut out hills", "profile flat"], B::ScenicFlat, "Ground row", "A low cut-out of hills along the back").z(6.0, 0.06, 1.0).f(F::Painted, [78, 104, 78]),
+    t(Cat::Walls, &["half wall", "knee wall", "pony wall"], B::ScenicFlat, "Half wall", "A low wall with a ledge").z(2.4, 0.14, 1.0).f(F::Plaster, [224, 216, 200]),
+    t(Cat::Walls, &["library wall", "stately wall", "wood panels"], B::ScenicFlat, "Library wall", "A wall of wooden panels").z(4.0, 0.1, 2.8).f(F::Timber, [112, 72, 46]),
+    t(Cat::Walls, &["tudor wall", "half timbered wall", "timber framed wall"], B::ScenicFlat, "Tudor wall", "White plaster with dark beams").z(4.0, 0.14, 2.8).f(F::Timber, [92, 60, 38]),
+    t(Cat::Walls, &["drystone wall", "rubble wall", "field wall"], B::ScenicFlat, "Drystone wall", "A wall of rough stones").z(3.0, 0.35, 1.6).f(F::Stone, [176, 170, 158]),
+    t(Cat::Walls, &["ruined wall", "broken wall", "crumbling wall"], B::ScenicFlat, "Ruined wall", "A wall falling down at one end").z(3.4, 0.35, 2.2).f(F::Stone, [176, 170, 158]),
+    t(Cat::Walls, &["castle wall", "battlements", "rampart", "crenellations"], B::ScenicFlat, "Castle wall", "A stone wall with battlements").z(5.0, 0.5, 3.0).f(F::Stone, [176, 170, 158]),
+    t(Cat::Walls, &["log cabin wall", "stacked logs"], B::ScenicFlat, "Log cabin wall", "Stacked logs").z(3.6, 0.24, 2.4).f(F::Timber, [140, 96, 60]),
+    t(Cat::Walls, &["stud wall", "bare frame wall"], B::ScenicFlat, "Stud wall", "The bare wooden bones of a wall").z(3.0, 0.1, 2.4).f(F::Wood, [196, 160, 108]),
+    t(Cat::Walls, &["shoji screen", "paper screen", "shoji"], B::ScenicFlat, "Shoji screen", "A Japanese paper screen").z(1.8, 0.06, 2.1).f(F::Timber, [84, 56, 36]),
+    t(Cat::Walls, &["beamed ceiling", "ceiling piece"], B::Scenic, "Beamed ceiling", "A ceiling with beams, on posts").z(4.0, 3.0, 2.8).f(F::Plaster, [224, 216, 200]),
+    t(Cat::Doors, &["stable door", "dutch door", "split door"], B::ScenicFlat, "Stable door", "A door whose top and bottom open separately").z(1.0, 0.14, 2.1).f(F::Wood, [156, 112, 72]),
+    t(Cat::Doors, &["saloon doors", "swing doors", "batwing doors"], B::ScenicFlat, "Saloon doors", "Western bar doors").z(1.5, 0.16, 2.2).f(F::Timber, [140, 96, 60]),
+    t(Cat::Doors, &["revolving door"], B::ScenicRound, "Revolving door", "A hotel door that turns").z(2.2, 2.2, 2.5).f(F::Metal, [180, 150, 84]),
+    t(Cat::Doors, &["sliding doors", "patio doors"], B::ScenicFlat, "Sliding doors", "Two big panes that slide").z(2.4, 0.14, 2.2).f(F::Painted, [236, 232, 224]),
+    t(Cat::Doors, &["barn door", "sliding barn door"], B::ScenicFlat, "Barn door", "A plank door hung from a rail").z(2.0, 0.14, 2.4).f(F::Timber, [140, 96, 60]),
+    t(Cat::Doors, &["garage door", "roller door"], B::ScenicFlat, "Garage door", "A wide panelled door").z(2.6, 0.14, 2.2).f(F::Painted, [236, 232, 224]),
+    t(Cat::Doors, &["castle door", "dungeon door", "church door"], B::ScenicFlat, "Castle door", "Heavy planks in a stone arch").z(2.4, 0.4, 3.0).f(F::Stone, [176, 170, 158]),
+    t(Cat::Doors, &["cell door", "prison bars", "jail door"], B::ScenicFlat, "Cell door", "Iron bars that swing open").z(1.2, 0.12, 2.2).f(F::Steel, [58, 60, 66]),
+    t(Cat::Doors, &["trap door", "trapdoor", "hatch"], B::Scenic, "Trap door", "A hatch with a lid that lifts").z(1.2, 1.2, 0.2).f(F::Wood, [156, 112, 72]),
+    t(Cat::Doors, &["bay window"], B::Scenic, "Bay window", "A window that juts out on three sides").z(2.6, 0.9, 2.6).f(F::Painted, [198, 188, 164]),
+    t(Cat::Doors, &["bow window"], B::ScenicFlat, "Bow window", "A window that curves out").z(3.0, 0.1, 2.6).f(F::Painted, [198, 188, 164]),
+    t(Cat::Doors, &["sash window", "sliding sash"], B::ScenicFlat, "Sash window", "A window in two halves that slide").z(1.0, 0.12, 1.6).f(F::Painted, [236, 232, 224]),
+    t(Cat::Doors, &["leaded window", "lattice window", "diamond window"], B::ScenicFlat, "Leaded window", "Little diamond panes").z(1.2, 0.1, 1.4).f(F::Timber, [140, 96, 60]),
+    t(Cat::Doors, &["stained glass window", "church window"], B::ScenicFlat, "Stained glass window", "Coloured glass under a pointed arch").z(1.4, 0.16, 3.0).f(F::Stone, [176, 170, 158]),
+    t(Cat::Doors, &["lancet window"], B::ScenicFlat, "Lancet window", "A narrow pointed window").z(1.1, 0.3, 2.6).f(F::Stone, [176, 170, 158]),
+    t(Cat::Doors, &["arrow slit", "arrow loop", "castle window"], B::ScenicFlat, "Arrow slit", "A narrow slit in a stone wall").z(1.4, 0.4, 2.4).f(F::Stone, [176, 170, 158]),
+    t(Cat::Doors, &["fanlight", "sunburst window", "transom window"], B::ScenicFlat, "Fanlight", "A half-round window for over a door").z(1.4, 0.1, 0.75).f(F::Painted, [236, 232, 224]),
+    t(Cat::Doors, &["picture window"], B::ScenicFlat, "Picture window", "One wide window").z(2.6, 0.12, 1.6).f(F::Painted, [236, 232, 224]),
+    t(Cat::Doors, &["shop front", "shop window", "storefront"], B::ScenicFlat, "Shop front", "A shop with a door and two windows").z(4.0, 0.16, 3.2).f(F::Painted, [92, 132, 108]),
+    t(Cat::Doors, &["window seat", "window nook"], B::Scenic, "Window seat", "A cushioned seat under a window").z(1.8, 0.6, 2.5).f(F::Painted, [198, 188, 164]),
+    t(Cat::Doors, &["skylight", "roof window"], B::Scenic, "Skylight", "A glass pyramid for a roof").z(1.6, 2.0, 0.7).f(F::Steel, [58, 60, 66]).p(Place::OnTop),
+    t(Cat::Roofs, &["gambrel roof", "barn roof"], B::Scenic, "Gambrel roof", "A barn roof: two slopes each side").z(4.0, 3.0, 1.8).f(F::Painted, [122, 62, 50]).p(Place::OnTop),
+    t(Cat::Roofs, &["mansard roof", "french roof", "parisian roof"], B::Scenic, "Mansard roof", "A steep Paris roof with little windows").z(4.0, 3.0, 1.8).f(F::Painted, [84, 88, 100]).p(Place::OnTop),
+    t(Cat::Roofs, &["butterfly roof", "v roof"], B::Scenic, "Butterfly roof", "A roof that dips in the middle").z(4.0, 3.0, 0.9).f(F::Painted, [84, 88, 100]).p(Place::OnTop),
+    t(Cat::Roofs, &["saltbox roof", "catslide roof"], B::Scenic, "Saltbox roof", "One short slope and one long").z(4.0, 3.0, 1.6).f(F::Painted, [122, 62, 50]).p(Place::OnTop),
+    t(Cat::Roofs, &["sawtooth roof", "factory roof"], B::Scenic, "Sawtooth roof", "A row of factory slopes with glass").z(5.0, 3.0, 1.0).f(F::Painted, [84, 88, 100]).p(Place::OnTop),
+    t(Cat::Roofs, &["thatched roof", "thatch roof", "cottage roof"], B::Scenic, "Thatched roof", "A thick straw roof").z(4.0, 3.0, 1.8).f(F::Timber, [176, 146, 88]).p(Place::OnTop),
+    t(Cat::Roofs, &["spire", "steeple", "church spire"], B::ScenicRound, "Spire", "A tall point for a tower").z(1.4, 1.4, 3.4).f(F::Painted, [84, 88, 100]).p(Place::OnTop),
+    t(Cat::Roofs, &["onion dome", "russian dome"], B::ScenicRound, "Onion dome", "A bulging pointed dome").z(1.6, 1.6, 2.4).f(F::Painted, [58, 112, 128]).p(Place::OnTop),
+    t(Cat::Roofs, &["chimney", "chimney stack", "chimney pots"], B::Scenic, "Chimney", "A brick stack with pots").z(0.9, 0.6, 1.6).f(F::Brick, [158, 80, 62]).p(Place::OnTop),
+    t(Cat::Roofs, &["dormer", "dormer window", "attic window"], B::Scenic, "Dormer", "A little window that sticks out of a roof").z(1.2, 1.0, 1.5).f(F::Painted, [236, 232, 224]).p(Place::OnTop),
+    t(Cat::Roofs, &["pediment", "temple top"], B::Scenic, "Pediment", "A triangle for over columns or a door").z(3.0, 0.4, 1.0).f(F::Stone, [222, 218, 210]).p(Place::OnTop),
+    t(Cat::Roofs, &["awning", "shop awning"], B::Scenic, "Awning", "A striped cloth over a door or window").z(2.4, 1.0, 1.0).f(F::Canvas, [236, 226, 204]).p(Place::OnTop),
+    t(Cat::Roofs, &["portico", "temple front", "temple", "greek temple"], B::Scenic, "Portico", "Columns, steps and a triangle on top").z(5.4, 2.6, 4.2).f(F::Stone, [222, 218, 210]),
+    t(Cat::Roofs, &["porch", "veranda", "verandah"], B::Scenic, "Porch", "A roofed deck for the front of a house").z(4.0, 1.6, 2.8).f(F::Timber, [140, 96, 60]),
+    t(Cat::Roofs, &["gazebo", "bandstand", "summerhouse"], B::ScenicRound, "Gazebo", "An eight-sided garden shelter").z(3.0, 3.0, 3.2).f(F::Painted, [236, 232, 224]),
+    t(Cat::Roofs, &["pavilion", "kiosk roof", "shelter"], B::Scenic, "Pavilion", "A roof on four posts").z(3.0, 3.0, 3.2).f(F::Painted, [236, 232, 224]),
+    t(Cat::Roofs, &["pergola", "arbour", "arbor"], B::Scenic, "Pergola", "Beams overhead with climbing leaves").z(3.4, 2.0, 2.4).f(F::Wood, [156, 112, 72]),
+    t(Cat::Roofs, &["greenhouse", "conservatory", "glasshouse"], B::Scenic, "Greenhouse", "A glass house").z(2.6, 3.0, 2.8).f(F::Painted, [236, 232, 224]),
+    t(Cat::Roofs, &["market stall", "stall", "street stall"], B::Scenic, "Market stall", "A counter under a striped cover").z(2.2, 1.4, 2.5).f(F::Wood, [156, 112, 72]),
+    t(Cat::Roofs, &["marquee", "tent"], B::Scenic, "Marquee", "A cloth tent with an open front").z(3.4, 3.0, 3.0).f(F::Canvas, [226, 214, 186]),
+    t(Cat::Roofs, &["tepee", "tipi", "wigwam"], B::ScenicRound, "Tepee", "A cone tent on poles").z(2.8, 2.8, 3.2).f(F::Canvas, [226, 214, 186]),
+    t(Cat::Roofs, &["thatched hut", "round hut", "mud hut"], B::ScenicRound, "Thatched hut", "A round hut with a straw roof").z(3.4, 3.4, 3.0).f(F::Plaster, [186, 142, 98]),
+    t(Cat::Roofs, &["bell tower", "belfry", "campanile"], B::Scenic, "Bell tower", "A tower with a bell in the top").z(1.6, 1.6, 5.0).f(F::Plaster, [214, 196, 164]),
+    t(Cat::Roofs, &["clock tower"], B::Scenic, "Clock tower", "A tower with a clock").z(1.5, 1.5, 5.0).f(F::Brick, [158, 80, 62]),
+    t(Cat::Roofs, &["castle tower", "fort tower"], B::ScenicRound, "Castle tower", "A round stone tower with battlements").z(2.0, 2.0, 4.2).f(F::Stone, [176, 170, 158]),
+    t(Cat::Roofs, &["watchtower", "lookout tower", "guard tower"], B::Scenic, "Watchtower", "A lookout on legs, with a ladder").z(1.8, 1.8, 4.6).f(F::Timber, [140, 96, 60]),
+    t(Cat::Roofs, &["lighthouse"], B::ScenicRound, "Lighthouse", "A red and white lighthouse with a lamp").z(1.8, 1.8, 5.0).f(F::Painted, [236, 232, 224]),
+    t(Cat::Roofs, &["windmill"], B::ScenicRound, "Windmill", "A mill with four sails").z(3.6, 3.6, 4.8).f(F::Painted, [236, 232, 224]),
+    t(Cat::Roofs, &["minaret"], B::ScenicRound, "Minaret", "A slim tower with a balcony").z(1.2, 1.2, 5.0).f(F::Plaster, [226, 206, 166]),
+    t(Cat::Roofs, &["pagoda"], B::Scenic, "Pagoda", "A tower of curling roofs").z(3.0, 3.0, 4.8).f(F::Painted, [168, 52, 44]),
+    t(Cat::Details, &["fireplace", "hearth"], B::Scenic, "Fireplace", "A fire in a stone surround").z(1.8, 0.6, 1.5).f(F::Stone, [176, 170, 158]),
+    t(Cat::Details, &["mantelpiece", "mantel", "fire surround"], B::Scenic, "Mantelpiece", "The shelf and sides of a fireplace").z(1.8, 0.35, 1.3).f(F::Painted, [236, 232, 224]),
+    t(Cat::Details, &["throne", "kings chair"], B::Scenic, "Throne", "A king's chair").z(1.0, 0.9, 2.0).f(F::Painted, [176, 138, 60]),
+    t(Cat::Details, &["altar"], B::Scenic, "Altar", "A church altar with candles").z(1.8, 0.8, 1.0).f(F::Stone, [222, 218, 210]),
+    t(Cat::Details, &["pulpit"], B::ScenicRound, "Pulpit", "A raised place to preach from").z(1.2, 1.2, 2.0).f(F::Wood, [156, 112, 72]),
+    t(Cat::Details, &["wishing well", "stone well", "village well"], B::Scenic, "Wishing well", "A stone well with a little roof").z(1.6, 1.6, 2.4).f(F::Stone, [176, 170, 158]),
+    t(Cat::Details, &["fountain"], B::ScenicRound, "Fountain", "A tiered fountain with water").z(2.4, 2.4, 2.2).f(F::Stone, [176, 170, 158]),
+    t(Cat::Details, &["statue", "monument"], B::ScenicRound, "Statue", "A robed figure on a block").z(0.9, 0.9, 2.6).f(F::Stone, [176, 170, 158]),
+    t(Cat::Details, &["gravestone", "headstone", "tombstone"], B::Scenic, "Gravestone", "A rounded gravestone").z(0.7, 0.3, 1.0).f(F::Stone, [176, 170, 158]),
+    t(Cat::Details, &["tomb", "sarcophagus", "crypt"], B::Scenic, "Tomb", "A stone coffin").z(2.0, 0.9, 0.9).f(F::Stone, [176, 170, 158]),
+    t(Cat::Details, &["juliet balcony", "balconet"], B::Scenic, "Juliet balcony", "A shallow balcony with iron rails").z(1.8, 0.6, 1.1).f(F::Stone, [176, 170, 158]),
+    t(Cat::Details, &["signpost", "finger post"], B::Scenic, "Signpost", "A post with pointing signs").z(1.6, 0.1, 2.4).f(F::Wood, [156, 112, 72]),
+    t(Cat::Details, &["finial"], B::ScenicRound, "Finial", "A turned ornament for the top of a post").z(0.3, 0.3, 0.6).f(F::Stone, [222, 218, 210]).p(Place::OnTop),
+    t(Cat::Details, &["urn", "garden urn"], B::ScenicRound, "Urn", "A stone vase").z(0.6, 0.6, 0.9).f(F::Stone, [176, 170, 158]),
+    t(Cat::Details, &["crown moulding", "crown molding", "ceiling moulding"], B::ScenicFlat, "Crown moulding", "Fancy trim for the top of a wall").z(2.4, 0.2, 0.25).f(F::Painted, [236, 232, 224]),
+    t(Cat::Details, &["skirting board", "baseboard"], B::ScenicFlat, "Skirting board", "Trim for the foot of a wall").z(2.4, 0.04, 0.18).f(F::Painted, [236, 232, 224]),
+    t(Cat::Details, &["ceiling beams", "rafters", "exposed beams"], B::Scenic, "Ceiling beams", "A row of beams to hang overhead").z(4.0, 3.0, 0.25).f(F::Timber, [92, 60, 38]).p(Place::OnTop),
+    t(Cat::Details, &["scaffolding", "scaffold"], B::Scenic, "Scaffolding", "Steel poles and planks").z(4.0, 1.2, 4.5).f(F::Metal, [150, 152, 160]),
+    t(Cat::Details, &["ships mast", "mast", "sail"], B::Scenic, "Ship's mast", "A mast with a square sail").z(3.4, 0.3, 5.0).f(F::Timber, [140, 96, 60]),
+    t(Cat::Details, &["picket fence"], B::ScenicFlat, "Picket fence", "A white garden fence").z(2.4, 0.1, 1.0).f(F::Painted, [236, 232, 224]),
+    t(Cat::Details, &["farm fence", "post and rail fence", "ranch fence"], B::ScenicFlat, "Farm fence", "Posts and three rails").z(3.6, 0.14, 1.1).f(F::Timber, [140, 96, 60]),
+    t(Cat::Details, &["iron fence", "spiked fence", "park railings"], B::ScenicFlat, "Iron fence", "Black iron railings with spikes").z(2.4, 0.06, 1.3).f(F::Steel, [58, 60, 66]),
+    t(Cat::Details, &["chain link fence", "wire fence", "mesh fence"], B::ScenicFlat, "Chain link fence", "See-through wire mesh").z(3.0, 0.06, 2.0).f(F::Metal, [170, 174, 180]),
+    t(Cat::Details, &["palisade", "stockade", "stake fence"], B::ScenicFlat, "Palisade", "Pointed logs side by side").z(3.0, 0.2, 2.2).f(F::Timber, [140, 96, 60]),
+    t(Cat::Details, &["trellis", "lattice", "garden lattice"], B::ScenicFlat, "Trellis", "A wooden grid for climbing plants").z(1.4, 0.05, 2.0).f(F::Wood, [156, 112, 72]),
+    t(Cat::Details, &["garden gate", "picket gate"], B::ScenicFlat, "Garden gate", "A small gate that swings").z(1.2, 0.12, 1.2).f(F::Painted, [236, 232, 224]),
+    t(Cat::Details, &["iron gates", "manor gates", "park gates"], B::ScenicFlat, "Iron gates", "Grand iron gates between stone posts").z(3.6, 0.4, 2.6).f(F::Steel, [58, 60, 66]),
 ];
 
 /// The number of the term with this name.

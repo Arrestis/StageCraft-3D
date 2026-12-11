@@ -69,7 +69,14 @@ Open the Pieces tab and click any piece to add it to the stage. Drag a piece to 
 
 - The inspector on the right changes the selected piece: its size, colour, doors and drawers.
 - Text to Object builds scenery from a description (see the next chapter).
-- Build Custom Piece lets you make your own scenery from boxes, columns, ramps, stairs and doors.
+- Build Custom Piece lets you make your own scenery. Type a plain name such as spiral staircase, chimney or arch, or look through the pictures, and click one to add it. Under What it's made of you can change the size, colour and turn of each part, and put it to the left, right, front, back or on top of the rest.
+- In the description box you can also give orders: swap the left wall for a window, change the roof to a pagoda, open the door on Lx 27.5, fly out the gauze.
+- The Timeline button at the top shows lights, sound, cloths and set pieces as bars along a clock. Click New timeline, then Add. Drag a bar to change when it starts and drag its right end to change how long it takes. Press Play to watch it.
+- Chandeliers and wall sconces are patched into the lighting plot when you add them.
+- To choose a gel, click a light and type its number, such as L201 or R80.
+- The Cloths tab hangs curtains, gauzes and masking. The Audio & FX tab has hazers, foggers, speakers and microphones.
+- In the Lights tab, Number the plot names the bars FOH1 and LX1 outwards from the proscenium and numbers every lantern from prompt side.
+- Add a House on Wheels gives you a building with a porch, doors and walls that open, wheels with brakes and nine roofs to swap between. Its settings are on the right. Under Move it on a cue, put it where it should go and pick the cue that takes it there.
 - Hinged flats can be joined edge to edge and folded like a book flat.
 - Red outlines warn you when a piece is off the stage, in the audience's sightlines, on a curtain line or too tall.
 
@@ -219,6 +226,24 @@ Straight walls, scenic flats and whole buildings.
 | shed, hut | A small building | a shed |
 | booth, kiosk | A little building for one | a booth |
 | tower | A tall square tower | a tower |
+| door flat | A flat with a door in it | a door flat |
+| window flat | A flat with a window in it | a window flat |
+| arch flat, archway flat | A flat with a round-topped opening | an arch flat |
+| corner wall, return flat, l shaped wall | Two walls meeting at a corner | a corner wall |
+| jogged wall, zigzag wall, jog | A wall that steps in and out | a jogged wall |
+| folding screen, dressing screen, room divider, triptych | A hinged screen that stands in a zigzag | a folding screen |
+| periaktos, periaktoi | A turning piece with a picture on each side | a periaktos |
+| ground row, cut out hills, profile flat | A low cut-out of hills along the back | a ground row |
+| half wall, knee wall, pony wall | A low wall with a ledge | a half wall |
+| library wall, stately wall, wood panels | A wall of wooden panels | a library wall |
+| tudor wall, half timbered wall, timber framed wall | White plaster with dark beams | a tudor wall |
+| drystone wall, rubble wall, field wall | A wall of rough stones | a drystone wall |
+| ruined wall, broken wall, crumbling wall | A wall falling down at one end | a ruined wall |
+| castle wall, battlements, rampart, crenellations | A stone wall with battlements | a castle wall |
+| log cabin wall, stacked logs | Stacked logs | a log cabin wall |
+| stud wall, bare frame wall | The bare wooden bones of a wall | a stud wall |
+| shoji screen, paper screen, shoji | A Japanese paper screen | a shoji screen |
+| beamed ceiling, ceiling piece | A ceiling with beams, on posts | a beamed ceiling |
 
 ## Curved Pieces
 
@@ -316,6 +341,15 @@ Things to stand on.
 | orchestra pit filler, pit filler | A deck to cover the orchestra pit | an orchestra pit filler |
 | balcony | A raised gallery on posts, with a rail | a balcony 3m x 1.2m x 2.4m |
 | wagon, truck, bandwagon | A platform on wheels | a wagon 2.4m x 1.2m |
+| bleachers, tiered seating, choir risers, grandstand | Rows of steps to sit or stand on | a bleachers |
+| amphitheatre steps, amphitheater steps | Half-round steps spreading to the audience | an amphitheatre steps |
+| ziggurat, stepped pyramid, step pyramid | A pyramid of steps | a ziggurat |
+| landing, stair landing | A small deck on legs with a back rail | a landing |
+| catwalk, walkway | A high walkway with rails both sides | a catwalk |
+| mezzanine, gallery, loft | An upper floor on posts, with stairs | a mezzanine |
+| footbridge, bridge, arched bridge | A humped bridge with rails | a footbridge |
+| drawbridge | A plank bridge on chains under a stone gate | a drawbridge |
+| jetty, pier deck, dock, boardwalk | A wooden landing place on posts | a jetty |
 
 ## Stairs & Arches
 
@@ -344,6 +378,152 @@ Ways up, ways through and what holds them up.
 | beam | A timber beam overhead | a beam |
 | lintel, header | A piece across the top of an opening | a lintel |
 | truss | A lighting truss | a truss |
+| l shaped stairs, quarter turn stairs, corner stairs | Stairs that turn a corner at a landing | a l shaped stairs |
+| switchback stairs, u shaped stairs, half turn stairs, dogleg stairs | Up, a landing, then back the other way | a switchback stairs |
+| t shaped stairs, split stairs, bifurcated stairs, imperial stairs | One flight that splits left and right | a t shaped stairs |
+| double stairs, double staircase | A flight from each side up to a middle landing | a double stairs |
+| horseshoe stairs, horseshoe staircase | Two curved flights meeting at the top | a horseshoe stairs |
+| grand staircase, sweeping staircase, ballroom stairs | Wide stairs that flare out, with carpet and banisters | a grand staircase |
+| winder stairs, winders, kite stairs | Stairs that turn a corner on wedge-shaped treads | a winder stairs |
+| helical stairs, helical staircase, open spiral staircase | A spiral with no pole in the middle | a helical stairs |
+| floating stairs, open stairs, cantilever stairs | Treads with nothing between them, on one beam | a floating stairs |
+| paddle stairs, space saver stairs, alternating tread stairs | Very steep stairs, a half tread for each foot | a paddle stairs |
+| stoop, front steps, porch steps | Steps up to a front door, with iron rails | a stoop |
+| escape stairs, backstage stairs, get off stairs | Off-stage steps with rails and a top landing | an escape stairs |
+| fire escape, fire stairs | Iron balconies and ladders up a building | a fire escape |
+| ladder, leaning ladder | A ladder leaning back | a ladder |
+| stepladder, step ladder | A folding ladder that stands on its own | a stepladder |
+| ships ladder, ship ladder, companionway | A steep ladder-stair with rails | a ships ladder |
+| newel post | The post at the foot of a banister | a newel post |
+| spiral ramp, helical ramp | A slope winding round a drum | a spiral ramp |
+| gangway, gangplank | A sloping walkway with rope rails | a gangway |
+
+## Arches & Columns
+
+Famous arches, columns and ruins.
+
+| Words | What it does | Example |
+| horseshoe arch, moorish arch, keyhole arch | A round arch that pinches in at the bottom | a horseshoe arch |
+| ogee arch, onion arch, arabian arch | An S-curved arch with a pointed tip | an ogee arch |
+| trefoil arch, clover arch | A church arch with three lobes | a trefoil arch |
+| tudor arch | A low, wide pointed arch | a tudor arch |
+| segmental arch, shallow arch, bridge arch | A wide arch with a gentle curve | a segmental arch |
+| parabolic arch, catenary arch | A tall smooth modern arch | a parabolic arch |
+| moon gate, moon door, circle doorway | A round hole to walk through | a moon gate |
+| torii gate, torii, japanese gate | A red Japanese gate | a torii gate |
+| triumphal arch, roman arch, victory arch | A monument with one big arch and two small | a triumphal arch |
+| palladian arch, venetian arch, serliana | A round arch with a square opening each side | a palladian arch |
+| arcade, row of arches, cloister | A row of arches | an arcade |
+| loggia, covered gallery | A row of arches with a wall and roof behind | a loggia |
+| ruined arch, broken arch, ruins | A crumbling arch and fallen stones | a ruined arch |
+| trilithon, standing stones, stonehenge | Two great stones with one across the top | a trilithon |
+| colonnade, row of columns | A row of columns under a beam | a colonnade |
+| doric column, greek column, fluted column | A plain fluted column | a doric column |
+| ionic column, scroll column | A column with scrolls at the top | an ionic column |
+| corinthian column, leafy column | A column with leaves at the top | a corinthian column |
+| twisted column, barley twist column, solomonic column | A column like a corkscrew | a twisted column |
+| half column, engaged column | Half a round column, against a wall | a half column |
+| broken column, ruined column | A snapped column and fallen stones | a broken column |
+| obelisk | A tall tapering stone with a gold tip | an obelisk |
+| pier, square column, gatepost | A square stone post with a cap | a pier |
+| buttress | A stepped stone support against a wall | a buttress |
+| flying buttress | A stone prop arching up to a wall | a flying buttress |
+
+## Doors & Windows
+
+Doors and windows ready to stand in a set.
+
+| Words | What it does | Example |
+| stable door, dutch door, split door | A door whose top and bottom open separately | a stable door |
+| saloon doors, swing doors, batwing doors | Western bar doors | a saloon doors |
+| revolving door | A hotel door that turns | a revolving door |
+| sliding doors, patio doors | Two big panes that slide | a sliding doors |
+| barn door, sliding barn door | A plank door hung from a rail | a barn door |
+| garage door, roller door | A wide panelled door | a garage door |
+| castle door, dungeon door, church door | Heavy planks in a stone arch | a castle door |
+| cell door, prison bars, jail door | Iron bars that swing open | a cell door |
+| trap door, trapdoor, hatch | A hatch with a lid that lifts | a trap door |
+| bay window | A window that juts out on three sides | a bay window |
+| bow window | A window that curves out | a bow window |
+| sash window, sliding sash | A window in two halves that slide | a sash window |
+| leaded window, lattice window, diamond window | Little diamond panes | a leaded window |
+| stained glass window, church window | Coloured glass under a pointed arch | a stained glass window |
+| lancet window | A narrow pointed window | a lancet window |
+| arrow slit, arrow loop, castle window | A narrow slit in a stone wall | an arrow slit |
+| fanlight, sunburst window, transom window | A half-round window for over a door | a fanlight |
+| picture window | One wide window | a picture window |
+| shop front, shop window, storefront | A shop with a door and two windows | a shop front |
+| window seat, window nook | A cushioned seat under a window | a window seat |
+| skylight, roof window | A glass pyramid for a roof | a skylight |
+
+## Roofs & Buildings
+
+Roofs to put on top, and towers, tents and shelters.
+
+| Words | What it does | Example |
+| gambrel roof, barn roof | A barn roof: two slopes each side | a gambrel roof |
+| mansard roof, french roof, parisian roof | A steep Paris roof with little windows | a mansard roof |
+| butterfly roof, v roof | A roof that dips in the middle | a butterfly roof |
+| saltbox roof, catslide roof | One short slope and one long | a saltbox roof |
+| sawtooth roof, factory roof | A row of factory slopes with glass | a sawtooth roof |
+| thatched roof, thatch roof, cottage roof | A thick straw roof | a thatched roof |
+| spire, steeple, church spire | A tall point for a tower | a spire |
+| onion dome, russian dome | A bulging pointed dome | an onion dome |
+| chimney, chimney stack, chimney pots | A brick stack with pots | a chimney |
+| dormer, dormer window, attic window | A little window that sticks out of a roof | a dormer |
+| pediment, temple top | A triangle for over columns or a door | a pediment |
+| awning, shop awning | A striped cloth over a door or window | an awning |
+| portico, temple front, temple, greek temple | Columns, steps and a triangle on top | a portico |
+| porch, veranda, verandah | A roofed deck for the front of a house | a porch |
+| gazebo, bandstand, summerhouse | An eight-sided garden shelter | a gazebo |
+| pavilion, kiosk roof, shelter | A roof on four posts | a pavilion |
+| pergola, arbour, arbor | Beams overhead with climbing leaves | a pergola |
+| greenhouse, conservatory, glasshouse | A glass house | a greenhouse |
+| market stall, stall, street stall | A counter under a striped cover | a market stall |
+| marquee, tent | A cloth tent with an open front | a marquee |
+| tepee, tipi, wigwam | A cone tent on poles | a tepee |
+| thatched hut, round hut, mud hut | A round hut with a straw roof | a thatched hut |
+| bell tower, belfry, campanile | A tower with a bell in the top | a bell tower |
+| clock tower | A tower with a clock | a clock tower |
+| castle tower, fort tower | A round stone tower with battlements | a castle tower |
+| watchtower, lookout tower, guard tower | A lookout on legs, with a ladder | a watchtower |
+| lighthouse | A red and white lighthouse with a lamp | a lighthouse |
+| windmill | A mill with four sails | a windmill |
+| minaret | A slim tower with a balcony | a minaret |
+| pagoda | A tower of curling roofs | a pagoda |
+
+## Fences & Features
+
+Fences, gates, fireplaces, fountains and trim.
+
+| Words | What it does | Example |
+| fireplace, hearth | A fire in a stone surround | a fireplace |
+| mantelpiece, mantel, fire surround | The shelf and sides of a fireplace | a mantelpiece |
+| throne, kings chair | A king's chair | a throne |
+| altar | A church altar with candles | an altar |
+| pulpit | A raised place to preach from | a pulpit |
+| wishing well, stone well, village well | A stone well with a little roof | a wishing well |
+| fountain | A tiered fountain with water | a fountain |
+| statue, monument | A robed figure on a block | a statue |
+| gravestone, headstone, tombstone | A rounded gravestone | a gravestone |
+| tomb, sarcophagus, crypt | A stone coffin | a tomb |
+| juliet balcony, balconet | A shallow balcony with iron rails | a juliet balcony |
+| signpost, finger post | A post with pointing signs | a signpost |
+| finial | A turned ornament for the top of a post | a finial |
+| urn, garden urn | A stone vase | a urn |
+| crown moulding, crown molding, ceiling moulding | Fancy trim for the top of a wall | a crown moulding |
+| skirting board, baseboard | Trim for the foot of a wall | a skirting board |
+| ceiling beams, rafters, exposed beams | A row of beams to hang overhead | a ceiling beams |
+| scaffolding, scaffold | Steel poles and planks | a scaffolding |
+| ships mast, mast, sail | A mast with a square sail | a ships mast |
+| picket fence | A white garden fence | a picket fence |
+| farm fence, post and rail fence, ranch fence | Posts and three rails | a farm fence |
+| iron fence, spiked fence, park railings | Black iron railings with spikes | an iron fence |
+| chain link fence, wire fence, mesh fence | See-through wire mesh | a chain link fence |
+| palisade, stockade, stake fence | Pointed logs side by side | a palisade |
+| trellis, lattice, garden lattice | A wooden grid for climbing plants | a trellis |
+| garden gate, picket gate | A small gate that swings | a garden gate |
+| iron gates, manor gates, park gates | Grand iron gates between stone posts | an iron gates |
 
 ## Openings & Roofs
 

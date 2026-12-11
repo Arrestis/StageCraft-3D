@@ -214,7 +214,7 @@ pub const PHRASES: &[(&[&str], &str)] = &[
     (&["next", "to"], "beside"),
 ];
 
-fn color_of(w: &str) -> Option<[u8; 3]> {
+pub fn color_of(w: &str) -> Option<[u8; 3]> {
     Some(match w {
         "red" => [176, 42, 42],
         "orange" => [214, 122, 42],

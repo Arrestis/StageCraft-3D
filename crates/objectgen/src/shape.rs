@@ -167,6 +167,9 @@ pub fn make_unit(d: &DUnit, notes: &mut Vec<String>) -> (Unit, Option<f32>) {
             (_, l) => format!("Curved {}", l.to_lowercase()),
         };
     }
+    if base.is_named() {
+        u.feature = t.words[0].into();
+    }
     if t.style != Style::Plain {
         u.style = t.style;
     }
@@ -224,6 +227,9 @@ pub fn make_unit(d: &DUnit, notes: &mut Vec<String>) -> (Unit, Option<f32>) {
             notes.push(format!("No height given, so the {} is {:.2} m high – change it in the recipe", d.label.to_lowercase(), u.h));
         }
         None => {}
+    }
+    if crate::scenic::has_treads(&u.feature) {
+        u.treads = d.treads.unwrap_or(crate::scenic::usual_treads(&u));
     }
     if base == Base::CurvedPlatform && u.arc >= 170.0 && dep.is_none() {
         // Half a round platform, not half a ring.

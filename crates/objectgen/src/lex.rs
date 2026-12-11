@@ -55,6 +55,21 @@ fn number_word(w: &str) -> Option<f32> {
     })
 }
 
+/// Every length in some words, in metres, in order ("2m x 5ft", "1 x 2 x 2"). `unit` = metres
+/// per unit for numbers with none, which only count next to an "x".
+pub fn lengths(text: &str, unit: f32) -> Vec<f32> {
+    let t = lex(text, unit);
+    let by = |i: usize| t.get(i) == Some(&Tok::By);
+    t.iter()
+        .enumerate()
+        .filter_map(|(i, k)| match k {
+            Tok::Len(m, _) => Some(*m),
+            Tok::Num(n) if by(i + 1) || (i > 0 && by(i - 1)) => Some(plain_len(*n, unit)),
+            _ => None,
+        })
+        .collect()
+}
+
 struct Scan {
     c: Vec<char>,
     i: usize,

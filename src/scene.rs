@@ -116,6 +116,9 @@ pub fn swing_point(l: V3, size: V3, h: &Hinge) -> V3 {
     if a.abs() < 1e-4 {
         return l;
     }
+    if h.slide > 0.0 {
+        return v3(l.x, l.y, l.z + h.slide * a / h.max_deg.max(1.0));
+    }
     if h.side == 0 {
         // Lid / trapdoor: lifts about its bottom back edge.
         let [_, hy, hz] = h.pivot.unwrap_or([0.0, 0.0, -size.z * 0.5]);
@@ -141,7 +144,7 @@ pub fn piece_geo(g: &mut Geo, p: &Piece, base: V3, rot: f32, obj: u32, highlight
         if highlight {
             rgb = [rgb[0].saturating_add(30), rgb[1].saturating_add(40), rgb[2].saturating_add(60)];
         }
-        let mat = g.mat(rgb, m.specular(), 0);
+        let mat = g.mat(rgb, part.shine.unwrap_or(m.specular()), 0);
         if m == Material::Glass {
             g.mats[mat as usize].emissive = 0.35;
         }
@@ -159,6 +162,12 @@ pub fn piece_geo(g: &mut Geo, p: &Piece, base: V3, rot: f32, obj: u32, highlight
         let ps = V3::from_arr(part.size);
         let po = V3::from_arr(part.offset);
         let prot = part.rot;
+        let pat = if part.pattern.is_plain() && part.color.is_none() { p.pattern } else { part.pattern };
+        if !pat.is_plain() {
+            let o = v3(po.x * sx, po.y * sy, po.z * sz).rot_y(rot) + base;
+            let mt = &mut g.mats[mat as usize];
+            (mt.pat, mt.org, mt.ang) = (pat as u8, o, prot + rot);
+        }
         let hinge = part.hinge.clone();
         let xf = move |u: V3| -> V3 {
             let mut l = v3(u.x * ps.x, u.y * ps.y, u.z * ps.z);
@@ -170,6 +179,126 @@ pub fn piece_geo(g: &mut Geo, p: &Piece, base: V3, rot: f32, obj: u32, highlight
             scaled.rot_y(rot) + base
         };
         add_shape(g, part.shape, &xf, mat, obj);
+    }
+}
+
+/// Hazers, speakers and microphones.
+fn gear_geo(g: &mut Geo, l: &Light, pos: V3, dir: V3, obj: u32, work: bool) {
+    let flat = v3(dir.x, 0.0, dir.z).norm();
+    let flat = if flat.len() < 0.5 { v3(0.0, 0.0, 1.0) } else { flat };
+    let ang = flat.x.atan2(flat.z).to_degrees();
+    let dark = g.mat([24, 24, 28], 0.2, 0);
+    let steel = g.mat([60, 60, 66], 0.3, 0);
+    let at = |x: f32, y: f32, z: f32| pos + v3(x, y, z).rot_y(ang);
+    match l.kind {
+        LightKind::Hazer | LightKind::Fogger => {
+            let m = g.mat([44, 46, 52], 0.3, 0);
+            add_shape(g, Shape::Box, &|u: V3| at(u.x * 0.5, u.y * 0.3, u.z * 0.36), m, obj);
+            tube(g, at(0.0, 0.15, 0.18), at(0.0, 0.15, 0.32), 0.05, 8, m, obj, None);
+            // The clouds: thick and low from a fogger, thin and rising from a hazer.
+            if l.intensity > 0.03 && !work {
+                let fog = l.kind == LightKind::Fogger;
+                let t = crate::lightplot::clock();
+                let n = if fog { 16 } else { 8 };
+                for i in 0..n {
+                    let k = (i as f32 / n as f32 + t * 0.07).rem_euclid(1.0);
+                    let wob = (i as f32 * 2.4).sin();
+                    let size = (0.3 + 1.3 * k) * if fog { 1.0 } else { 0.8 };
+                    let c = at(wob * (0.2 + 1.2 * k), if fog { 0.0 } else { 0.4 + 1.8 * k }, 0.4 + 3.2 * k);
+                    let m = g.mat([200, 204, 210], 0.0, crate::raster::F_NO_EDGE);
+                    g.mats[m as usize].alpha = (if fog { 0.3 } else { 0.12 } * l.intensity * (1.0 - k)).clamp(0.02, 0.5);
+                    add_shape(g, Shape::Sphere, &|u: V3| c + v3(u.x * size, u.y * size * if fog { 0.45 } else { 0.7 }, u.z * size), m, obj);
+                }
+            }
+        }
+        LightKind::Microphone | LightKind::MicBoom => {
+            let base = pos - v3(0.0, pos.y.clamp(0.0, 0.45), 0.0);
+            tube(g, base, base + v3(0.0, 0.03, 0.0), 0.15, 12, dark, obj, None);
+            let top = base + v3(0.0, 1.35, 0.0);
+            tube(g, base, top, 0.012, 6, steel, obj, None);
+            let tip = if l.kind == LightKind::MicBoom {
+                let e = top + flat * 0.55 + v3(0.0, 0.2, 0.0);
+                tube(g, top - flat * 0.15, e, 0.01, 6, steel, obj, None);
+                e
+            } else {
+                top
+            };
+            tube(g, tip, tip + flat * 0.14 + v3(0.0, 0.05, 0.0), 0.022, 8, dark, obj, Some(steel));
+        }
+        LightKind::Monitor => add_shape(g, Shape::Ramp, &|u: V3| pos + v3(-u.x * 0.55, u.y * 0.38, -u.z * 0.42).rot_y(ang + 180.0), dark, obj),
+        _ => {
+            let (w, h, dd) = match l.kind {
+                LightKind::SpeakerSmall => (0.27, 0.42, 0.25),
+                LightKind::SpeakerLarge => (0.48, 0.8, 0.45),
+                LightKind::Subwoofer => (0.65, 0.6, 0.65),
+                LightKind::LineArray => (0.7, 0.24, 0.4),
+                _ => (0.4, 0.65, 0.38),
+            };
+            let grille = g.mat([60, 60, 66], 0.1, crate::raster::F_NO_EDGE);
+            let hung = l.kind == LightKind::LineArray;
+            for i in 0..l.stack.max(1) {
+                // A hung array curves back towards the front rows as it goes down.
+                let (y, back) = if hung { (-(i as f32) * h, (i as f32).powi(2) * 0.012) } else { (i as f32 * h, 0.0) };
+                add_shape(g, Shape::Box, &|u: V3| at(u.x * w, y + (u.y - 0.5) * h * 0.97, u.z * dd - back), dark, obj);
+                let f = at(0.0, y, dd * 0.5 - back);
+                tube(g, f - flat * 0.01, f + flat * 0.012, (w.min(h) * 0.36).max(0.06), 12, grille, obj, Some(grille));
+            }
+        }
+    }
+}
+
+/// A lamp, bell or telephone: its bulb shines as much as it's on, and it says so if it rings.
+fn practical_geo(g: &mut Geo, labels: &mut Vec<Label>, p: &Piece, k: Practical, colour: Option<[f32; 3]>, base: V3, rot: f32, obj: u32) {
+    let mut q = p.clone();
+    let on = k.on.clamp(0.0, 1.0);
+    // The middle of its bulbs.
+    let (mut bulb, mut n) = (V3::ZERO, 0.0f32);
+    for x in q.parts.iter_mut().filter(|x| x.glow > 0.0) {
+        bulb = bulb + v3(x.offset[0] * p.size[0] / p.base_size[0].max(1e-3), (x.offset[1] + x.size[1] * 0.5) * p.size[1] / p.base_size[1].max(1e-3), x.offset[2]);
+        n += 1.0;
+        x.glow = on;
+        if let Some(c) = colour {
+            x.color = Some(c.map(|v| (v * 255.0) as u8));
+        }
+        if on < 0.05 {
+            x.color = x.color.map(|c| c.map(|v| (v as f32 * 0.55) as u8));
+        }
+    }
+    piece_geo(g, &q, base, rot, obj, false);
+    if on < 0.02 {
+        return;
+    }
+    let pos = base + if n > 0.0 { bulb * (1.0 / n) } else { v3(0.0, p.size[1], 0.0) }.rot_y(rot);
+    match k.kind {
+        PracticalKind::Lamp => g.lights.push(ShadeLight { pos, dir: v3(0.0, -1.0, 0.0), cos_outer: -1.1, cos_inner: -1.0, color: {
+            // More candles, more light.
+            let k = on * 0.16 * (0.8 + 0.2 * n).min(2.4);
+            colour.unwrap_or([1.0, 0.77, 0.47]).map(|c| c * k)
+        }, gobo: 0, bu: v3(1.0, 0.0, 0.0), bv: v3(0.0, 0.0, 1.0), tan_half: 1.0 }),
+        PracticalKind::Rings => labels.push(Label { pos: pos + v3(0.0, 0.3, 0.0), text: "🔔 ringing".into(), color: Color32::from_rgb(255, 220, 120) }),
+    }
+}
+
+/// A compound structure, with its practical lights at the level of the stage lights they follow.
+fn structure_lights(g: &mut Geo, p: &Piece, st: &crate::compound::StageObject, base: V3, rot: f32, obj: u32, lights: &[Light]) {
+    let lit = |id: &str| -> Option<f32> { lights.iter().find(|l| l.name == id || (l.dmx.channel > 0 && l.dmx.channel.to_string() == id)).map(|l| l.intensity) };
+    let practicals = st.practicals(&lit);
+    if practicals.is_empty() {
+        piece_geo(g, p, base, rot, obj, false);
+        return;
+    }
+    let mut q = p.clone();
+    q.parts = st.blocks(&lit);
+    let c = st.made().1;
+    for x in &mut q.parts {
+        x.offset = [x.offset[0] - c[0], x.offset[1] - c[1], x.offset[2] - c[2]];
+    }
+    piece_geo(g, &q, base, rot, obj, false);
+    for l in practicals.iter().filter(|l| l.level > 0.01) {
+        let pos = base + v3(l.at[0] - c[0], l.at[1] - c[1], l.at[2] - c[2]).rot_y(rot);
+        // A bulb shines every way.
+        let k = l.level * 0.35;
+        g.lights.push(ShadeLight { pos, dir: v3(0.0, -1.0, 0.0), cos_outer: -1.1, cos_inner: -1.0, color: l.color.map(|x| x * k), gobo: 0, bu: v3(1.0, 0.0, 0.0), bv: v3(0.0, 0.0, 1.0), tan_half: 1.0 });
     }
 }
 
@@ -775,6 +904,12 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
         if b.kind == BattenKind::Cyclorama {
             goods_m = g.mat(b.color, 0.0, F_NO_EDGE);
         }
+        let (alpha, shine) = b.cloth.look(b.kind);
+        g.mats[goods_m as usize].spec = shine;
+        if alpha < 1.0 {
+            g.mats[goods_m as usize].alpha = alpha;
+            g.mats[goods_m as usize].flags |= F_NO_EDGE;
+        }
         let pipe_m = g.mat([70, 70, 76], 0.5, 0);
         let pipe_col = if sel { [255, 150, 30, 255] } else { [150, 150, 160, 200] };
         let span_pipe = if bb { house_hw - 0.5 } else { span + 0.6 };
@@ -835,7 +970,7 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
                         g.quad(v3(-span, h - bh, z + 0.08), v3(span, h - bh, z + 0.08), v3(span, h, z + 0.08), v3(-span, h, z + 0.08), goods_m, obj);
                     }
                 }
-                BattenKind::Drop | BattenKind::Cyclorama => {
+                BattenKind::Drop | BattenKind::Cyclorama | BattenKind::Scrim | BattenKind::Gauze => {
                     let sp = if b.opening > 0.1 {
                         b.opening * 0.5
                     } else if b.kind == BattenKind::Cyclorama {
@@ -849,6 +984,24 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
                         let xa = -sp + 2.0 * sp * k as f32 / strips as f32;
                         let xb = -sp + 2.0 * sp * (k + 1) as f32 / strips as f32;
                         g.quad(v3(xa, ybot, z), v3(xb, ybot, z), v3(xb, h, z), v3(xa, h, z), goods_m, obj);
+                    }
+                }
+                BattenKind::Portal => {
+                    // Two sides and a header, as thick as scenery.
+                    let inner = if b.opening > 0.1 { b.opening * 0.5 } else { pw - 0.5 };
+                    let head = if b.border_h > 0.05 { b.border_h } else { (b.goods_h * 0.16).max(0.3) };
+                    let low = h - b.goods_h;
+                    for side in [-1.0f32, 1.0] {
+                        let (a, c) = (side * inner, side * (inner + 1.2));
+                        world_box(&mut g, v3(a.min(c), low.max(v.deck_y(z)), z - 0.1), v3(a.max(c), h, z + 0.1), goods_m, obj);
+                    }
+                    world_box(&mut g, v3(-inner, h - head, z - 0.1), v3(inner, h, z + 0.1), goods_m, obj);
+                }
+                BattenKind::Tormentors => {
+                    let inner = if b.opening > 0.1 { b.opening * 0.5 } else { pw - 0.35 };
+                    for side in [-1.0f32, 1.0] {
+                        let (a, c) = (side * inner, side * (inner + 0.9));
+                        world_box(&mut g, v3(a.min(c), ybot, z - 0.03), v3(a.max(c), h, z + 0.03), goods_m, obj);
                     }
                 }
                 BattenKind::Lighting | BattenKind::Scenery => {}
@@ -874,7 +1027,12 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
     // ---------------- Lights ----------------
     let body_m = g.mat([30, 30, 34], 0.4, 0);
     let mut foh_drawn: Vec<f32> = Vec::new();
-    for (li, l) in s.lights.iter().enumerate() {
+    let live = crate::lightplot::live(pr, s, d, crate::lightplot::clock());
+    for (li, l) in live.iter().enumerate() {
+        // Lamps on the set are drawn with their set piece.
+        if l.kind == LightKind::Practical {
+            continue;
+        }
         let pos = light_pos(l, &s.battens, &pr.rig, d);
         if let LightMount::Batten { index, .. } = l.mount {
             if let Some(b) = s.battens.get(index) {
@@ -919,26 +1077,10 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
             LightKind::LedWash => {
                 tube(&mut g, pos - dir * 0.08, pos + dir * 0.12, 0.18, 12, body_m, obj, Some(lens_m));
             }
-            LightKind::Hazer => {
-                // A box on the floor (or wherever it is placed) with a nozzle towards the target.
-                let hm = g.mat([44, 46, 52], 0.3, 0);
-                world_box(&mut g, pos - v3(0.25, 0.0, 0.18), pos + v3(0.25, 0.3, 0.18), hm, obj);
-                let flat = v3(dir.x, 0.0, dir.z).norm();
-                let flat = if flat.len() < 0.5 { v3(0.0, 0.0, 1.0) } else { flat };
-                tube(&mut g, pos + v3(0.0, 0.15, 0.0) + flat * 0.18, pos + v3(0.0, 0.15, 0.0) + flat * 0.32, 0.05, 8, hm, obj, None);
-            }
-            LightKind::Speaker => {
-                // A cabinet facing its target.
-                let sm = g.mat([22, 22, 26], 0.2, 0);
-                let grille = g.mat([60, 60, 66], 0.1, F_NO_EDGE);
-                let flat = v3(dir.x, 0.0, dir.z).norm();
-                let ang = if flat.len() < 0.5 { 0.0 } else { flat.x.atan2(flat.z).to_degrees() };
-                add_shape(&mut g, Shape::Box, &|u: V3| pos + v3(u.x * 0.4, (u.y - 0.5) * 0.65, u.z * 0.38).rot_y(ang), sm, obj);
-                let f = pos + v3(0.0, 0.0, 0.2).rot_y(ang);
-                tube(&mut g, f - flat * 0.01, f + flat * 0.01, 0.14, 12, grille, obj, Some(grille));
-            }
+            k if !k.is_lantern() => gear_geo(&mut g, l, pos, dir, obj, o.work_mode),
             _ => {
                 let len = match l.kind {
+                    LightKind::FollowSpot => 1.0,
                     LightKind::Profile => 0.55,
                     LightKind::Flood => 0.3,
                     _ => 0.35,
@@ -999,14 +1141,7 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
         }
         if lit {
             let half = (l.beam_deg * 0.5).to_radians();
-            let softness = match l.kind {
-                LightKind::Profile | LightKind::MovingSpot => 0.85,
-                LightKind::MovingBeam => 0.9,
-                LightKind::Par => 0.6,
-                LightKind::LedWash => 0.45,
-                LightKind::Fresnel => 0.35,
-                _ => 0.3,
-            };
+            let softness = 0.1 + 0.88 * l.edge_now();
             let k = l.intensity * if l.kind == LightKind::MovingBeam { 4.0 } else { 2.4 };
             let bu = dir.cross(if dir.y.abs() < 0.9 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }).norm();
             let bv = dir.cross(bu).norm();
@@ -1016,7 +1151,7 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
                 cos_outer: half.cos(),
                 cos_inner: (half * softness).cos(),
                 color: [l.color[0] * k, l.color[1] * k, l.color[2] * k],
-                gobo: if l.kind.takes_gobo() { l.gobo } else { 0 },
+                gobo: if l.kind.takes_gobo() { l.gobo + if l.prism && l.kind == LightKind::MovingSpot { 100 } else { 0 } } else { 0 },
                 bu,
                 bv,
                 tan_half: half.tan().max(1e-3),
@@ -1048,7 +1183,23 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
             continue;
         }
         let (base, rot) = piece_world(p, v, d, &s.battens);
-        piece_geo(&mut g, p, base, rot, OBJ_PIECE + pi as u32, false);
+        if let Some(st) = p.structure.as_deref() {
+            structure_lights(&mut g, p, st, base, rot, OBJ_PIECE + pi as u32, &s.lights);
+            continue;
+        }
+        if let Some(mut k) = p.practical {
+            // Patched into the plot: as bright as its channel, and the colour of its gel.
+            let plot = live.iter().find(|l| l.piece == Some(p.id));
+            if let Some(l) = plot {
+                k.on = l.intensity;
+            }
+            practical_geo(&mut g, &mut labels, p, k, plot.map(|l| l.color), base, rot, OBJ_PIECE + pi as u32);
+        } else {
+            piece_geo(&mut g, p, base, rot, OBJ_PIECE + pi as u32, false);
+        }
+        if let Some(r) = crate::structbuild::roof_piece(p) {
+            piece_geo(&mut g, &r, base, rot, OBJ_PIECE + pi as u32, false);
+        }
         if p.flown_on.is_some() && !o.plan_view {
             let top = base.y + p.size[1];
             g.line(base + v3(-p.size[0] * 0.4, p.size[1], 0.0), v3(base.x - p.size[0] * 0.4, top, base.z), [150, 150, 160, 200]);

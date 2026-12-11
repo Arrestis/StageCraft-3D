@@ -41,6 +41,8 @@ pub struct TextPanel {
     error: String,
     notes: Vec<String>,
     ignored: Vec<String>,
+    /// The words are about the stage (a compound unit, or an order): what will happen.
+    pub stage: Option<String>,
     /// Show the Build Keywords guide.
     pub keywords: bool,
     filter: String,
@@ -80,6 +82,10 @@ impl TextPanel {
         self.notes.clear();
         self.ignored.clear();
         self.recipe = None;
+        self.stage = crate::stagewords::about(&self.prompt, if feet { 0.3048 } else { 1.0 });
+        if self.stage.is_some() {
+            return;
+        }
         if self.prompt.trim().is_empty() {
             return;
         }
@@ -154,6 +160,11 @@ impl App {
             return;
         }
         self.text.refresh(self.feet);
+        if self.text.stage.is_some() {
+            let words = self.text.prompt.clone();
+            self.stage_words(&words, now);
+            return;
+        }
         let Some(mut r) = self.text.recipe.clone() else {
             let msg = if self.text.error.is_empty() { "Type what you want to build first".to_string() } else { self.text.error.clone() };
             self.notify(msg, now);
@@ -228,7 +239,7 @@ impl App {
             if self.text.recipe.is_some() {
                 self.text.new_object();
             }
-            let ok = self.text.recipe.is_some();
+            let ok = self.text.recipe.is_some() || self.text.stage.is_some();
             self.build_from_text(now);
             if ok {
                 // Give the keyboard back, so Ctrl+Z undoes the object and the arrows move it.
@@ -240,6 +251,10 @@ impl App {
     /// What the prompt has been understood as, and what wasn't.
     fn prompt_status(&self, ui: &mut Ui) {
         let t = &self.text;
+        if let Some(s) = &t.stage {
+            let tone = green(ui);
+            ui.label(RichText::new(format!("✔ {s}")).size(12.0).color(tone));
+        }
         if !t.error.is_empty() {
             let tone = amber(ui);
             ui.label(RichText::new(&t.error).size(12.0).color(tone));
@@ -270,7 +285,7 @@ impl App {
             });
             self.prompt_box(ui, 2, now);
             ui.horizontal_wrapped(|ui| {
-                let ready = self.text.recipe.is_some();
+                let ready = self.text.recipe.is_some() || self.text.stage.is_some();
                 if ui.add_enabled(ready, egui::Button::new(RichText::new("✨ Build it").strong())).on_hover_text("Build it, keep it in your library and put it on the stage (Enter)").clicked() {
                     self.text.new_object();
                     self.build_from_text(now);

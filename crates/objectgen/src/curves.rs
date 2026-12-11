@@ -201,7 +201,7 @@ pub(crate) fn drum(u: &Unit, h: f32) -> Block {
 
 /// Rail posts and a climbing handrail round a curve.
 #[allow(clippy::too_many_arguments)]
-fn curved_rail(v: &mut Vec<Block>, c: (f32, f32), r: f32, from: f32, sweep: f32, y0: f32, rise: f32, n: u32) {
+pub(crate) fn curved_rail(v: &mut Vec<Block>, c: (f32, f32), r: f32, from: f32, sweep: f32, y0: f32, rise: f32, n: u32) {
     let post_h = 0.9;
     for i in 0..n {
         let k = (i as f32 + 0.5) / n as f32;

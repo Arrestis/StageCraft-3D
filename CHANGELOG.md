@@ -1,5 +1,46 @@
 # Changelog
 
+## v0.13.0 – 2026-12-11
+
+A timeline, pianos and props, theatre lighting conventions, and building by plain description.
+
+- **Timeline**: lights, sound, cloths, effects and set pieces as bars along a clock. Drag a bar to
+  change when it starts, drag its end to change how long it takes, and play, pause or reset it.
+  Any set piece can now move, turn and open on a cue, and lighting cues remember where moving
+  lights and follow spots point.
+- **Pianos of every sort**: spinet, console, studio, full upright, six grands from 1.4 m to 3.7 m,
+  a period square grand, stage keyboards, a digital piano and a toy piano, with lids and
+  fallboards that open and a choice of finishes.
+- **Chandeliers and wall sconces** that hang up or go on the nearest wall, and are patched into
+  the lighting plot with a channel, a dimmer and a gel.
+- **Type a gel**: L201, Rosco 80 or congo. Colour wheels on moving heads. Groundrow position.
+- **Say what you want done**: the description box builds whole units ("a box 2m x 1.5m x 2m with
+  a front door, a porch with columns, hinged side flats and caster wheels") and takes orders
+  ("swap the left wall for an archway", "open the door on Lx 27.5", "fly out the gauze"). It says
+  what it assumed, and only asks when it has to.
+- **Swap any wall** for a solid flat, hinged flats, a door, a window, an archway or nothing. **A
+  roof on anything.** Colours, patterns (brick, boards, tiles, wallpaper...) and shine per side.
+- **Furniture and props**: cabinets, tables, seats, rugs, pictures, clocks,
+  lamps, telephones, luggage, tableware, books and stage weapons. Drawers, lids and doors move;
+  lamps, bells and telephones can be switched by a cue.
+- **Lighting plot conventions**: FOH1... and LX1... out from the proscenium, lanterns numbered from
+  the furthest FOH on PS. PCs, follow spots (five positions, iris from Head to Group, tracking),
+  hard and soft edges, prism and effects, 30 more Lee and Rosco gels, window, arch, door and cross
+  gobos. Lighting ladders and floor stands.
+- **Cloths tab**: FOH curtain, stage cloths, scrims, gauzes, legs, borders, portals, tormentors.
+- **Audio & FX tab**: hazers, foggers with bursts, speakers, stacks and line arrays, microphones.
+- **Sub-cues** like 27.1 or 27a, sorting, and numbering by scene.
+- **House on Wheels**: one set piece with a porch, columns, doors, hinged walls, sliding windows,
+  drawers and working lamps. Swap between nine roofs (with suggestions), roll it on wheels with
+  brakes, keep it inside a floor area, and have cues roll it, turn it and open its doors.
+  Built-in lamps can follow a light in the lighting plot.
+- **Build Custom Piece has a picture catalogue**: type a plain name ("spiral staircase", "chimney")
+  or pick a heading, and click a picture to add it. Each part keeps its own sizes, colours and
+  place, so a saved piece can be opened and changed again.
+- **About 150 new named pieces of architecture**: stairs, ladders and bridges; arches, columns and
+  ruins; walls and fences; doors and windows; roofs, towers and buildings; fireplaces, fountains
+  and trim. Text to Object and Build Keywords know them too.
+
 ## v0.12.0 – 2026-12-10
 
 Text to Object learns the whole stage: curved scenery, backdrops and curtains, trees and

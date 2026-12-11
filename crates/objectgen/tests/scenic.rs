@@ -79,7 +79,7 @@ fn everything_asked_for_is_understood_and_listed() {
         }
     }
     let titles: Vec<&str> = keywords::categories().iter().map(|c| c.title).collect();
-    assert_eq!(titles, ["Walls & Flats", "Curved Pieces", "Backdrops & Curtains", "Foliage & Nature", "Platforms & Wagons", "Stairs & Arches", "Openings & Roofs", "Furniture & Props", "Dimensions, Curves & Stage Directions", "Materials"]);
+    assert_eq!(titles, ["Walls & Flats", "Curved Pieces", "Backdrops & Curtains", "Foliage & Nature", "Platforms & Wagons", "Stairs & Arches", "Arches & Columns", "Doors & Windows", "Roofs & Buildings", "Fences & Features", "Openings & Roofs", "Furniture & Props", "Dimensions, Curves & Stage Directions", "Materials"]);
     for e in [
         "create a box 1m x 2m with a door in the front and a house style triangular roof",
         "curved wall 4m wide 3m tall with a 90 degree arc and arched doorway",

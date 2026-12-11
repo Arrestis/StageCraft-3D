@@ -6,7 +6,7 @@
 
 use crate::kinds::{Base, Style};
 use crate::recipe::*;
-use crate::{cloth, curves, furniture, nature};
+use crate::{cloth, curves, furniture, nature, scenic};
 
 /// A Stagecraft modelling tool. Every block is this shape stretched to its size.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -389,6 +389,7 @@ fn unit_blocks(u: &Unit) -> Vec<Block> {
         Base::Cabinet => v = furniture::cabinet(u),
         Base::Barrel => v = furniture::barrel(u),
         Base::Chest => v = furniture::chest(u),
+        Base::Scenic | Base::ScenicFlat | Base::ScenicRound => v = scenic::blocks(u),
     }
     if u.cornice && matches!(u.base, Base::Box | Base::Wall) {
         let mut k = blk(Tool::Box, [0.0, h - 0.14f32.min(h * 0.2), 0.0], [w + 0.1, 0.14f32.min(h * 0.2), d + 0.1]);
@@ -521,7 +522,7 @@ fn shell(v: &mut Vec<Block>, u: &Unit, h: f32) {
 
 /// One wall, `len` long, `h` high and `t` thick, standing `out` from the middle and facing
 /// `rot` (0 = front, 180 = back, -90 = left, 90 = right), with openings cut through it.
-fn wall(v: &mut Vec<Block>, len: f32, h: f32, t: f32, rot: f32, out: f32, openings: &[&Opening], dado: bool) {
+pub(crate) fn wall(v: &mut Vec<Block>, len: f32, h: f32, t: f32, rot: f32, out: f32, openings: &[&Opening], dado: bool) {
     // A block at `u` along the wall and `y` up.
     let put = |tool: Tool, u: f32, y: f32, size: [f32; 3]| -> Block {
         let (x, z) = turn(u, out, rot);

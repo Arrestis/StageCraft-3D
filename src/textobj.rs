@@ -31,7 +31,7 @@ pub fn material(k: gen::FinishKind) -> Material {
 }
 
 /// A generated block as one of Stagecraft's own building blocks.
-fn part(b: &gen::Block) -> Part {
+pub fn part(b: &gen::Block) -> Part {
     let shape = match b.tool {
         gen::Tool::Box => Shape::Box,
         gen::Tool::Cylinder => Shape::Cylinder,
@@ -70,9 +70,11 @@ fn part(b: &gen::Block) -> Part {
         rot: b.rot,
         color: b.finish.map(|f| f.color),
         material: b.finish.map(|f| material(f.kind)),
-        hinge: b.swing.as_ref().map(|s| Hinge { side: s.side, open_deg: s.open_deg, outwards: true, max_deg: 110.0, label: s.label.clone(), pivot: s.pivot }),
+        hinge: b.swing.as_ref().map(|s| Hinge { side: s.side, open_deg: s.open_deg, outwards: true, max_deg: 110.0, label: s.label.clone(), pivot: s.pivot, slide: 0.0 }),
         opacity: b.opacity,
         glow: b.glow,
+        pattern: Default::default(),
+        shine: None,
     }
 }
 
@@ -87,6 +89,10 @@ pub fn item(r: &gen::Recipe) -> LibItem {
         parts: gen::build(r).iter().map(part).collect(),
         template: None,
         recipe: Some(r.clone()),
+        assembly: None,
+        structure: None,
+        roof: None,
+        practical: None,
     }
 }
 
@@ -212,6 +218,7 @@ impl Project {
             rig: self.rig.clone(),
             show: Default::default(),
             workspace: Default::default(),
+            structure_cues: Vec::new(),
         }
     }
 }
@@ -246,6 +253,8 @@ pub fn apply_recipe(p: &mut Piece, r: gen::Recipe) {
         p.pos[1] = (p.pos[1] + r.hang() - old.hang()).max(0.0);
     }
     p.recipe = Some(r);
+    p.assembly = None;
+    p.structure = None;
 }
 
 /// Pull or push one face of a piece: `axis` 0 = width, 1 = height, 2 = depth; `sign` = which
@@ -257,7 +266,18 @@ pub fn push_pull(start: &Piece, axis: usize, sign: f32, by: f32) -> Piece {
     let mut done = false;
     // How deep a curve is comes from how far round it goes, so that way it just stretches.
     let bent = |r: &gen::Recipe| axis == 2 && r.units.first().map(|u| u.arc > 0.5 && u.arc < 300.0 && u.base.is_thin()).unwrap_or(false);
-    if let Some(r) = start.recipe.as_ref().filter(|r| !bent(r)) {
+    if let Some(s) = start.structure.as_deref() {
+        // The walls move; doors, porch and roof keep their own sizes.
+        let mut s = s.clone();
+        let d = &mut s.dimensions;
+        match axis {
+            0 => d.width_m += by,
+            1 => d.height_m += by,
+            _ => d.depth_m += by,
+        }
+        crate::structbuild::change(&mut p, s);
+        done = true;
+    } else if let Some(r) = start.recipe.as_ref().filter(|r| !bent(r)) {
         // Its recipe changes, so doors and roofs keep their shape.
         let mut r = r.clone();
         if let Some(u) = r.units.first_mut() {

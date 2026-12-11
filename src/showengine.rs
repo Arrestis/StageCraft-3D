@@ -80,6 +80,7 @@ impl App {
         }
         self.show_rt.moves.clear();
         self.show_rt.light_fade = None;
+        self.show_rt.poses.stop(None);
         self.notify("Panic: everything fading out (Esc again = stop now)", now);
     }
 
@@ -106,6 +107,8 @@ impl App {
         self.show_rt.light_history.clear();
         self.show_rt.light_label = SCENE_AS_SAVED.into();
         self.show_rt.hold = Hold::default();
+        self.show_rt.structs.clear();
+        self.show_rt.poses = Default::default();
         self.show_rt.lights = None;
         self.show_rt.moves.clear();
         self.show_rt.light_fade = None;
@@ -114,7 +117,13 @@ impl App {
     /// A look made of the levels and colours showing now.
     pub fn record_look(&self) -> Vec<LightLevel> {
         let lights = &self.state().lights;
-        current_levels(lights, &self.show_rt.lights).into_iter().zip(lights.iter()).map(|((i, c), l)| LightLevel { name: l.name.clone(), intensity: i, color: c }).collect()
+        let poses = &self.show_rt.poses;
+        current_levels(lights, &self.show_rt.lights)
+            .into_iter()
+            .zip(lights.iter())
+            .enumerate()
+            .map(|(n, ((i, c), l))| LightLevel { name: l.name.clone(), intensity: i, color: c, pose: crate::lightpose::moves(l.kind).then(|| poses.now(n).unwrap_or_else(|| crate::lightpose::of(l))) })
+            .collect()
     }
 
     // ------------------------------------------------------------------ stage moves
@@ -128,6 +137,8 @@ impl App {
             MoveTarget::PitLift => self.disp.pit,
             MoveTarget::StageLift => self.disp.lift,
             MoveTarget::Winch(id) => self.project.rig.iter().find(|r| r.id == id).map(|r| r.drop).unwrap_or(0.0),
+            MoveTarget::Prop(id) => self.show_rt.hold.props.get(&id).copied().unwrap_or_else(|| self.state().pieces.iter().find(|p| p.id == id).and_then(|p| p.practical).map(|k| k.on).unwrap_or(0.0)),
+            MoveTarget::Equipment(i) => current_levels(&self.state().lights, &self.show_rt.lights).get(i).map(|x| x.0).unwrap_or(0.0),
         }
     }
 
@@ -156,6 +167,16 @@ impl App {
             MoveTarget::StageLift => {
                 h.lift = Some(v);
                 self.disp.lift = v;
+            }
+            MoveTarget::Prop(id) => {
+                h.props.insert(id, v.clamp(0.0, 1.0));
+            }
+            MoveTarget::Equipment(i) => {
+                let mut now = current_levels(&self.state().lights, &self.show_rt.lights);
+                if let Some(x) = now.get_mut(i) {
+                    x.0 = v.clamp(0.0, 1.0);
+                    self.show_rt.lights = Some(now);
+                }
             }
             MoveTarget::Winch(id) => {
                 if let Some(r) = self.project.rig.iter_mut().find(|r| r.id == id) {
@@ -256,6 +277,21 @@ impl App {
                 Event::Started { cue } => {
                     let n = self.project.workspace.find(*cue).map(|c| c.label()).unwrap_or_default();
                     self.show_rt.note(format!("GO {n}"));
+                    if let Some(wait) = self.project.workspace.find(*cue).filter(|c| c.armed).map(|c| c.pre_wait) {
+                        self.structure_cue(&cue.to_string(), wait, now);
+                    }
+                }
+                Event::Stopped { cue } => {
+                    let id = cue.to_string();
+                    for h in self.show_rt.structs.values_mut().filter(|h| h.moving() && h.cue == id) {
+                        h.stop();
+                    }
+                }
+                Event::Panic => {
+                    // Everything rolling stops where it is.
+                    for h in self.show_rt.structs.values_mut().filter(|h| h.moving()) {
+                        h.stop();
+                    }
                 }
                 _ => {}
             }
@@ -402,6 +438,7 @@ impl App {
                                 let from = current_levels(&lights, &self.show_rt.lights);
                                 let to = look_for_rig(look, &lights, &from);
                                 let t = offset - light_offset;
+                                self.poses_go(look, t, *light_fade, inst);
                                 if *light_fade <= t {
                                     self.show_rt.lights = Some(to);
                                     self.show_rt.light_fade = None;
@@ -426,6 +463,7 @@ impl App {
                             }
                         }
                         CueAction::Lighting { look } => {
+                            self.poses_go(look, offset, c.duration, inst);
                             self.record_light_history(&c.label());
                             let lights = self.state().lights.clone();
                             let from = current_levels(&lights, &self.show_rt.lights);
@@ -466,6 +504,7 @@ impl App {
                     }
                     self.show_rt.pending.retain(|p| p.inst != inst);
                     self.show_rt.moves.retain(|m| m.inst != inst);
+                    self.show_rt.poses.stop(Some(inst));
                     if self.show_rt.light_fade.as_ref().map(|f| f.inst == inst).unwrap_or(false) {
                         self.show_rt.light_fade = None;
                     }
@@ -478,6 +517,7 @@ impl App {
                     }
                     self.show_rt.pending.retain(|p| p.inst != inst);
                     self.show_rt.moves.retain(|m| m.inst != inst);
+                    self.show_rt.poses.stop(Some(inst));
                     if self.show_rt.light_fade.as_ref().map(|f| f.inst == inst).unwrap_or(false) {
                         self.show_rt.light_fade = None;
                     }
@@ -500,6 +540,7 @@ impl App {
                     if let Some(f) = self.show_rt.light_fade.as_mut().filter(|f| f.inst == inst) {
                         f.paused = p;
                     }
+                    self.show_rt.poses.pause(inst, p);
                 }
                 Effect::Devamp { inst, .. } => {
                     if let (Some(v), Some(a)) = (self.show_rt.voices.get(&inst), &self.show_rt.audio) {
@@ -812,11 +853,22 @@ impl App {
         let inbox = if dmx { Some(self.show_rt.net.inbox.lock().unwrap()) } else { None };
         let have_dmx = inbox.as_ref().map(|ib| !ib.universes.is_empty()).unwrap_or(false);
         let gm = self.show_rt.grand_master;
-        if self.show_rt.lights.is_none() && !have_dmx && gm >= 0.999 {
+        if self.show_rt.lights.is_none() && !have_dmx && gm >= 0.999 && self.show_rt.structs.is_empty() && self.show_rt.hold.props.is_empty() && self.show_rt.poses.held.iter().all(|p| p.is_none()) {
             return None;
         }
         let mut p = self.project.clone();
         let cur = p.current.min(p.scenes.len() - 1);
+        self.show_structures(&mut p);
+        for (l, h) in p.scenes[cur].state.lights.iter_mut().zip(&self.show_rt.poses.held) {
+            if let Some(h) = h {
+                crate::lightpose::set(l, h);
+            }
+        }
+        for q in &mut p.scenes[cur].state.pieces {
+            if let (Some(k), Some(v)) = (q.practical.as_mut(), self.show_rt.hold.props.get(&q.id)) {
+                k.on = *v;
+            }
+        }
         if let Some(live) = &self.show_rt.lights {
             for (l, (i, c)) in p.scenes[cur].state.lights.iter_mut().zip(live.iter()) {
                 l.intensity = *i;

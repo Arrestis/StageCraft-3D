@@ -25,6 +25,8 @@ pub fn new_item(kind: RigKind, v: &Venue, id: u32, existing: &[RigItem]) -> RigI
         RigKind::LxBar => ([0.0, trim, -1.5 - n as f32 * 1.5], v.pros_width + 1.0, 0.0, [60, 60, 66]),
         RigKind::Truss => ([0.0, trim, -d * 0.5], v.pros_width.min(8.0), 0.0, [190, 190, 196]),
         RigKind::SideBoom => ([side * (pw + 0.8), 0.0, -1.0 - (n / 2) as f32 * 2.0], 3.0, 0.0, [60, 60, 66]),
+        RigKind::Ladder => ([side * (pw + 1.0), 2.2, -1.6 - (n / 2) as f32 * 2.0], 2.4, 0.0, [60, 60, 66]),
+        RigKind::SpeakerStand => ([side * (pw + 1.0), 0.0, 0.6], 1.6, 0.0, [40, 40, 44]),
         RigKind::FloorStand => ([side * (pw - 0.5), 0.0, 1.0], 2.0, 0.0, [60, 60, 66]),
         RigKind::TrussTower => ([side * (pw + 0.6), 0.0, -d * 0.6], 4.0, 0.0, [190, 190, 196]),
         RigKind::Winch => ([side * 2.0, if v.has_fly_tower() { v.grid_height } else { v.tower_height() - 0.3 }, -d * 0.5], 0.5, 1.5, [210, 120, 40]),
@@ -135,7 +137,23 @@ pub fn draw(g: &mut Geo, labels: &mut Vec<Label>, rig: &[RigItem], v: &Venue, se
                     y += 0.6;
                 }
             }
-            RigKind::FloorStand => {
+            RigKind::Ladder => {
+                let base = v3(p.x, v.deck_y(p.z) + p.y, p.z);
+                let w = v3(0.0, 0.0, 0.45).rot_y(rot);
+                for e in [-1.0f32, 1.0] {
+                    tube(g, base + w * e, base + w * e + v3(0.0, r.length, 0.0), 0.025, 8, steel, obj, None);
+                    if !plan_view {
+                        let up = base + w * e + v3(0.0, r.length, 0.0);
+                        g.line(up, v3(up.x, v.tower_height().max(up.y + 0.5), up.z), [140, 140, 150, 180]);
+                    }
+                }
+                let n = (r.length / 0.6).round().max(1.0) as usize;
+                for k in 0..=n {
+                    let y = v3(0.0, r.length * k as f32 / n as f32, 0.0);
+                    tube(g, base - w + y, base + w + y, 0.022, 6, steel, obj, None);
+                }
+            }
+            RigKind::FloorStand | RigKind::SpeakerStand => {
                 let base = v3(p.x, v.deck_y(p.z) + p.y, p.z);
                 let top = base + v3(0.0, r.length, 0.0);
                 for k in 0..3 {

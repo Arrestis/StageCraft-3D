@@ -215,6 +215,10 @@ pub enum MoveTarget {
     PitLift,
     StageLift,
     Winch(u32),
+    /// A practical prop on the stage (0 = off, 1 = on), by its piece id.
+    Prop(u32),
+    /// A hazer, fogger or other equipment (0..1), by its place in the rig.
+    Equipment(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -229,6 +233,27 @@ pub struct LightLevel {
     pub name: String,
     pub intensity: f32,
     pub color: [f32; 3],
+    /// Movers and follow spots: where it points and how its beam is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pose: Option<LightPose>,
+}
+
+/// How a moving light or follow spot is set. `iris` and `fx` are the host's own numbers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LightPose {
+    pub target: [f32; 3],
+    pub beam: f32,
+    pub edge: f32,
+    #[serde(default)]
+    pub gobo: u8,
+    #[serde(default)]
+    pub iris: u8,
+    #[serde(default)]
+    pub track: Option<u32>,
+    #[serde(default)]
+    pub fx: u8,
+    #[serde(default)]
+    pub prism: bool,
 }
 
 /// What a cue does. Serialised with a `type` tag next to the cue's own fields.
@@ -540,6 +565,16 @@ impl Cue {
             _ => None,
         }
     }
+    /// What kind of cue it is, as called on the book: Lx, Snd or Mov.
+    pub fn prefix(&self) -> &'static str {
+        match self.action {
+            CueAction::Lighting { .. } => "Lx",
+            CueAction::Audio(_) | CueAction::Fade { .. } => "Snd",
+            CueAction::LinkedAudioLighting { .. } => "Lx+Snd",
+            CueAction::Stage { .. } => "Mov",
+            _ => "",
+        }
+    }
     pub fn is_group(&self) -> bool {
         matches!(self.action, CueAction::Group { .. })
     }
@@ -823,6 +858,26 @@ fn walk<'a>(cues: &'a [Cue], depth: usize, out: &mut Vec<(usize, &'a Cue)>) {
     }
 }
 
+/// A cue number without "Lx", "Cue", "Snd" and so on in front.
+pub fn clean_number(n: &str) -> String {
+    let t = n.trim().to_lowercase();
+    let k = t.find(|c: char| c.is_ascii_digit()).unwrap_or(0);
+    if matches!(t[..k].trim(), "" | "lx" | "lxq" | "q" | "cue" | "snd" | "sq" | "mov" | "lx cue" | "sound" | "c") { t[k..].replace(' ', "") } else { t }
+}
+
+/// Cue number order: 27, 27.1, 27.5, 27a, 27b, 28, 102b.
+pub fn number_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    fn key(n: &str) -> (u64, String, u64) {
+        let n = clean_number(n);
+        let whole: String = n.chars().take_while(|c| c.is_ascii_digit()).collect();
+        let rest = &n[whole.len()..];
+        let dec: String = rest.strip_prefix('.').unwrap_or("").chars().take_while(|c| c.is_ascii_digit()).collect();
+        let tail: String = rest.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()).to_string();
+        (whole.parse().unwrap_or(u64::MAX), tail, format!("{dec:0<6}").chars().take(6).collect::<String>().parse().unwrap_or(0))
+    }
+    key(a).cmp(&key(b))
+}
+
 impl Workspace {
     pub fn all_cues(&self) -> Vec<&Cue> {
         let mut out = Vec::new();
@@ -874,7 +929,57 @@ impl Workspace {
         if number.is_empty() {
             return None;
         }
-        self.all_cues().into_iter().find(|c| c.cue_number == number)
+        let want = clean_number(number);
+        self.all_cues().into_iter().find(|c| c.cue_number == number).or_else(|| self.all_cues().into_iter().find(|c| !c.cue_number.is_empty() && clean_number(&c.cue_number) == want))
+    }
+    /// The next free sub-cue of a cue: 27 gives 27.1 (decimal) or 27a (letters).
+    pub fn sub_number(&self, of: &str, letters: bool) -> String {
+        let root = of.trim().trim_end_matches(|c: char| c.is_ascii_alphabetic());
+        let root = if letters { root } else { root.split('.').next().unwrap_or(root) };
+        let free = |n: &String| self.find_number(n).is_none();
+        if letters {
+            if let Some(n) = ('a'..='z').map(|c| format!("{root}{c}")).find(free) {
+                return n;
+            }
+        }
+        (1..).map(|k| format!("{root}.{k}")).find(free).unwrap_or_default()
+    }
+    /// Put the cues of a list in number order (27, 27.5, 27a, 28). Cues with no number stay
+    /// after the one they follow.
+    pub fn sort_numbers(&mut self, c: Container) {
+        let Some(v) = self.container_mut(c) else { return };
+        let mut key = String::new();
+        let mut keyed: Vec<(String, Cue)> = v
+            .drain(..)
+            .map(|c| {
+                if !c.cue_number.is_empty() {
+                    key = c.cue_number.clone();
+                }
+                (key.clone(), c)
+            })
+            .collect();
+        keyed.sort_by(|a, b| number_cmp(&a.0, &b.0));
+        v.extend(keyed.into_iter().map(|x| x.1));
+    }
+    /// Number a list by scene: 101, 102… in the first scene, 201… once a cue goes to the
+    /// second. Sub-cues keep their letter or decimal.
+    pub fn number_by_scene(&mut self, c: Container) {
+        let Some(v) = self.container_mut(c) else { return };
+        let (mut scene, mut n, mut last) = (1, 0, String::new());
+        for c in v.iter_mut() {
+            if let CueAction::Stage { scene: Some(s), .. } = c.action {
+                if s + 1 != scene {
+                    (scene, n, last) = (s + 1, 0, String::new());
+                }
+            }
+            let whole: String = c.cue_number.chars().take_while(|x| x.is_ascii_digit()).collect();
+            let sub = c.cue_number[whole.len()..].to_string();
+            if sub.is_empty() || whole != last || n == 0 {
+                n += 1;
+            }
+            last = whole;
+            c.cue_number = format!("{}{sub}", scene * 100 + n);
+        }
     }
     pub fn locate(&self, id: CueId) -> Option<Loc> {
         for (i, l) in self.lists.iter().enumerate() {
@@ -908,7 +1013,8 @@ impl Workspace {
     }
     /// A cue number after the last whole number in the workspace.
     pub fn next_number(&self) -> String {
-        let n = self.all_cues().iter().filter_map(|c| c.cue_number.parse::<f32>().ok()).fold(0.0f32, f32::max);
+        // 102b and 27.5 count too.
+        let n = self.all_cues().iter().filter_map(|c| c.cue_number.trim_end_matches(|x: char| x.is_ascii_alphabetic()).parse::<f32>().ok()).fold(0.0f32, f32::max);
         format!("{}", n.floor() as i64 + 1)
     }
     /// Cue numbers used more than once.
@@ -1063,7 +1169,7 @@ mod tests {
         let mut ws = Workspace::default();
         let mut s = Cue::new(1, "4", "Thunder", CueAction::Audio(AudioParams { file: "thunder.wav".into(), ..Default::default() }));
         s.keep_audio_playing = false;
-        let mut l = Cue::new(2, "5", "Lightning flash", CueAction::Lighting { look: vec![LightLevel { name: "Cyc".into(), intensity: 1.0, color: [1.0, 1.0, 1.0] }] });
+        let mut l = Cue::new(2, "5", "Lightning flash", CueAction::Lighting { look: vec![LightLevel { name: "Cyc".into(), intensity: 1.0, color: [1.0, 1.0, 1.0], pose: None }] });
         l.duration = 0.5;
         l.pre_wait = 0.2;
         ws.lists[0].cues = vec![s, l, Cue::new(3, "6", "After", CueAction::Memo)];
@@ -1120,5 +1226,24 @@ mod tests {
         assert_eq!(serde_json::from_str::<Workspace>(&j).unwrap(), ws);
         assert_eq!(ws.remove(11).unwrap().name, "Rain");
         assert_eq!(ws.find(10).unwrap().children().len(), 1);
+    }
+
+    #[test]
+    fn sub_cues_have_decimals_or_letters_and_sort_where_they_belong() {
+        let mut ws = Workspace::default();
+        for (i, n) in ["28", "27", "102b", "27.5", "27a", "102a"].iter().enumerate() {
+            ws.lists[0].cues.push(Cue::new(100 + i as u64 as CueId, n, n, CueAction::Memo));
+        }
+        assert_eq!((ws.sub_number("27", false), ws.sub_number("27", true)), ("27.1".to_string(), "27b".to_string()));
+        assert_eq!((ws.sub_number("102a", true), ws.sub_number("27.5", false)), ("102c".to_string(), "27.1".to_string()));
+        ws.sort_numbers(Container::List(0));
+        let got: Vec<&str> = ws.lists[0].cues.iter().map(|c| c.cue_number.as_str()).collect();
+        assert_eq!(got, ["27", "27.5", "27a", "28", "102a", "102b"]);
+        assert_eq!(ws.find_number("Lx 27.5").map(|c| c.cue_number.as_str()), Some("27.5"));
+        assert_eq!(ws.find_number("LX102B").map(|c| c.cue_number.as_str()), Some("102b"));
+        ws.lists[0].cues[3].action = CueAction::Stage { scene: Some(1), moves: vec![] };
+        ws.number_by_scene(Container::List(0));
+        let got: Vec<&str> = ws.lists[0].cues.iter().map(|c| c.cue_number.as_str()).collect();
+        assert_eq!(got, ["101", "101.5", "101a", "201", "202a", "202b"]);
     }
 }

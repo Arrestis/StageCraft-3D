@@ -358,23 +358,31 @@ pub enum BattenKind {
     Tabs,
     Cyclorama,
     Scenery,
+    Scrim,
+    Gauze,
+    Portal,
+    Tormentors,
 }
 
 impl BattenKind {
     pub fn label(self) -> &'static str {
         match self {
-            BattenKind::HouseCurtain => "House curtain",
+            BattenKind::HouseCurtain => "FOH curtain",
             BattenKind::Lighting => "Lighting bar",
             BattenKind::Border => "Border",
             BattenKind::Legs => "Legs",
             BattenKind::LegsAndBorder => "Legs & border",
-            BattenKind::Drop => "Painted drop",
+            BattenKind::Drop => "Stage cloth",
+            BattenKind::Scrim => "Scrim",
+            BattenKind::Gauze => "Gauze",
+            BattenKind::Portal => "Portal",
+            BattenKind::Tormentors => "Tormentors",
             BattenKind::Tabs => "Black tabs",
             BattenKind::Cyclorama => "Cyclorama",
             BattenKind::Scenery => "Scenery bar",
         }
     }
-    pub const ALL: [BattenKind; 9] = [
+    pub const ALL: [BattenKind; 13] = [
         BattenKind::HouseCurtain,
         BattenKind::Lighting,
         BattenKind::Border,
@@ -384,6 +392,10 @@ impl BattenKind {
         BattenKind::Tabs,
         BattenKind::Cyclorama,
         BattenKind::Scenery,
+        BattenKind::Scrim,
+        BattenKind::Gauze,
+        BattenKind::Portal,
+        BattenKind::Tormentors,
     ];
 }
 
@@ -407,6 +419,8 @@ pub struct Batten {
     /// Border height for legs & border lines (0 = automatic).
     #[serde(default)]
     pub border_h: f32,
+    #[serde(default)]
+    pub cloth: Cloth,
 }
 
 impl Batten {
@@ -424,70 +438,82 @@ impl Batten {
 pub enum LightKind {
     Profile,
     Fresnel,
+    Pc,
     Par,
     Flood,
     LedWash,
     MovingSpot,
     MovingBeam,
+    FollowSpot,
+    Practical,
     Hazer,
+    Fogger,
+    SpeakerSmall,
     Speaker,
+    SpeakerLarge,
+    Subwoofer,
+    LineArray,
+    Monitor,
+    Microphone,
+    MicBoom,
 }
 
 impl LightKind {
-    pub fn label(self) -> &'static str {
+    /// (name, short name, usual beam in degrees, DMX channels)
+    fn facts(self) -> (&'static str, &'static str, f32, u16) {
         match self {
-            LightKind::Profile => "Profile / ellipsoidal spot",
-            LightKind::Fresnel => "Fresnel wash",
-            LightKind::Par => "PAR can",
-            LightKind::Flood => "Cyc flood",
-            LightKind::LedWash => "LED wash (RGBW)",
-            LightKind::MovingSpot => "Moving head spot",
-            LightKind::MovingBeam => "Moving head beam",
-            LightKind::Hazer => "Haze / smoke machine",
-            LightKind::Speaker => "PA speaker",
+            LightKind::Profile => ("Profile / ellipsoidal spot", "Profile", 26.0, 1),
+            LightKind::Fresnel => ("Fresnel (soft edge)", "Fresnel", 45.0, 1),
+            LightKind::Pc => ("PC (pebble convex)", "PC", 36.0, 1),
+            LightKind::Par => ("PAR can", "PAR", 30.0, 1),
+            LightKind::Flood => ("Flood (cyc flood or groundrow)", "Flood", 80.0, 1),
+            LightKind::LedWash => ("LED wash (broad soft colour)", "LED wash", 55.0, 8),
+            LightKind::MovingSpot => ("Moving head spot (gobos and zoom)", "Mover spot", 18.0, 16),
+            LightKind::MovingBeam => ("Moving head beam (tight shaft of light)", "Mover beam", 4.0, 14),
+            LightKind::FollowSpot => ("Follow spot", "Follow spot", 8.0, 0),
+            LightKind::Practical => ("Practical (a lamp on the set)", "Practical", 90.0, 1),
+            LightKind::Hazer => ("Hazer (fine mist that shows the beams)", "Hazer", 30.0, 2),
+            LightKind::Fogger => ("Fogger / smoke machine (thick clouds)", "Fogger", 30.0, 1),
+            LightKind::SpeakerSmall => ("Small speaker (8 inch)", "Small speaker", 90.0, 0),
+            LightKind::Speaker => ("PA speaker (12 inch)", "Speaker", 90.0, 0),
+            LightKind::SpeakerLarge => ("Large speaker (15 inch)", "Large speaker", 90.0, 0),
+            LightKind::Subwoofer => ("Subwoofer", "Subwoofer", 90.0, 0),
+            LightKind::LineArray => ("Line array (hung stack)", "Line array", 90.0, 0),
+            LightKind::Monitor => ("Foldback wedge", "Foldback", 90.0, 0),
+            LightKind::Microphone => ("Microphone on a straight stand", "Mic stand", 30.0, 0),
+            LightKind::MicBoom => ("Microphone on a boom stand", "Mic boom stand", 30.0, 0),
         }
+    }
+    pub fn label(self) -> &'static str {
+        self.facts().0
     }
     /// Short name for patch lists.
     pub fn short(self) -> &'static str {
-        match self {
-            LightKind::Profile => "Profile",
-            LightKind::Fresnel => "Fresnel",
-            LightKind::Par => "PAR",
-            LightKind::Flood => "Cyc flood",
-            LightKind::LedWash => "LED wash",
-            LightKind::MovingSpot => "Mover spot",
-            LightKind::MovingBeam => "Mover beam",
-            LightKind::Hazer => "Hazer",
-            LightKind::Speaker => "Speaker",
-        }
+        self.facts().1
     }
     pub fn default_beam(self) -> f32 {
-        match self {
-            LightKind::Profile => 26.0,
-            LightKind::Fresnel => 45.0,
-            LightKind::Par => 30.0,
-            LightKind::Flood => 80.0,
-            LightKind::LedWash => 40.0,
-            LightKind::MovingSpot => 18.0,
-            LightKind::MovingBeam => 4.0,
-            LightKind::Hazer => 30.0,
-            LightKind::Speaker => 90.0,
-        }
+        self.facts().2
     }
     /// DMX channels the fixture uses (0 = not on DMX).
     pub fn footprint(self) -> u16 {
-        match self {
-            LightKind::Profile | LightKind::Fresnel | LightKind::Par | LightKind::Flood => 1,
-            LightKind::LedWash => 8,
-            LightKind::MovingSpot => 16,
-            LightKind::MovingBeam => 14,
-            LightKind::Hazer => 2,
-            LightKind::Speaker => 0,
-        }
+        self.facts().3
+    }
+    /// A light, rather than haze, sound or other equipment.
+    pub fn is_lantern(self) -> bool {
+        use LightKind::*;
+        matches!(self, Profile | Fresnel | Pc | Par | Flood | LedWash | MovingSpot | MovingBeam | FollowSpot | Practical)
     }
     /// Gives out light (a beam and a pool on the stage).
     pub fn emits_light(self) -> bool {
-        !matches!(self, LightKind::Hazer | LightKind::Speaker)
+        self.is_lantern()
+    }
+    pub fn makes_fog(self) -> bool {
+        matches!(self, LightKind::Hazer | LightKind::Fogger)
+    }
+    /// Can be piled up.
+    pub fn stacks(self) -> bool {
+        use LightKind::*;
+        matches!(self, SpeakerSmall | Speaker | SpeakerLarge | Subwoofer | LineArray)
     }
     /// Takes a gobo (a pattern in the beam).
     pub fn takes_gobo(self) -> bool {
@@ -497,17 +523,122 @@ impl LightKind {
     pub fn mixes_colour(self) -> bool {
         matches!(self, LightKind::LedWash | LightKind::MovingSpot | LightKind::MovingBeam)
     }
-    pub const ALL: [LightKind; 9] = [
+    /// The lanterns.
+    pub const ALL: [LightKind; 8] = [
         LightKind::Profile,
         LightKind::Fresnel,
+        LightKind::Pc,
         LightKind::Par,
         LightKind::Flood,
         LightKind::LedWash,
         LightKind::MovingSpot,
         LightKind::MovingBeam,
-        LightKind::Hazer,
-        LightKind::Speaker,
     ];
+}
+
+/// How far a follow spot's iris is closed, by how much of a person it shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Iris {
+    #[default]
+    Open,
+    Head,
+    HeadAndShoulders,
+    Waist,
+    HalfBody,
+    ThreeQuarterBody,
+    FullBody,
+    Group,
+}
+
+impl Iris {
+    pub const ALL: [(Iris, &'static str); 8] = [
+        (Iris::Head, "Head"),
+        (Iris::HeadAndShoulders, "Head and Shoulders"),
+        (Iris::Waist, "Waist"),
+        (Iris::HalfBody, "Half Body"),
+        (Iris::ThreeQuarterBody, "Three Quarter Body"),
+        (Iris::FullBody, "Full Body"),
+        (Iris::Group, "Group"),
+        (Iris::Open, "Use the beam slider"),
+    ];
+    /// The pool's width and the height of its middle, on someone 1.75 m tall.
+    pub fn size(self) -> Option<(f32, f32)> {
+        Some(match self {
+            Iris::Open => return None,
+            Iris::Head => (0.45, 1.6),
+            Iris::HeadAndShoulders => (0.75, 1.48),
+            Iris::Waist => (1.0, 1.35),
+            Iris::HalfBody => (1.25, 1.25),
+            Iris::ThreeQuarterBody => (1.6, 1.1),
+            Iris::FullBody => (2.1, 0.9),
+            Iris::Group => (4.2, 0.9),
+        })
+    }
+}
+
+/// Something a moving head does by itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LightFx {
+    #[default]
+    None,
+    Pulse,
+    Strobe,
+    ColourWheel,
+    Sweep,
+}
+
+impl LightFx {
+    pub const ALL: [LightFx; 5] = [LightFx::None, LightFx::Pulse, LightFx::Strobe, LightFx::ColourWheel, LightFx::Sweep];
+    pub fn label(self) -> &'static str {
+        match self {
+            LightFx::None => "None",
+            LightFx::Pulse => "Pulse",
+            LightFx::Strobe => "Strobe",
+            LightFx::ColourWheel => "Colour wheel",
+            LightFx::Sweep => "Sweep the stage",
+        }
+    }
+}
+
+/// What a cloth is made of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Cloth {
+    #[default]
+    Usual,
+    Velour,
+    WoolSerge,
+    Canvas,
+    Muslin,
+    Sharkstooth,
+    Gauze,
+    Solid,
+}
+
+impl Cloth {
+    pub const ALL: [Cloth; 8] = [Cloth::Usual, Cloth::Velour, Cloth::WoolSerge, Cloth::Canvas, Cloth::Muslin, Cloth::Sharkstooth, Cloth::Gauze, Cloth::Solid];
+    pub fn label(self) -> &'static str {
+        match self {
+            Cloth::Usual => "The usual",
+            Cloth::Velour => "Velour",
+            Cloth::WoolSerge => "Wool serge",
+            Cloth::Canvas => "Canvas",
+            Cloth::Muslin => "Muslin",
+            Cloth::Sharkstooth => "Sharkstooth scrim",
+            Cloth::Gauze => "Gauze",
+            Cloth::Solid => "Painted ply",
+        }
+    }
+    /// How solid it looks, and how much it shines.
+    pub fn look(self, kind: BattenKind) -> (f32, f32) {
+        match (self, kind) {
+            (Cloth::Usual, BattenKind::Scrim) | (Cloth::Sharkstooth, _) => (0.6, 0.0),
+            (Cloth::Usual, BattenKind::Gauze) | (Cloth::Gauze, _) => (0.35, 0.0),
+            (Cloth::Muslin, _) => (0.94, 0.0),
+            (Cloth::Velour, _) => (1.0, 0.1),
+            (Cloth::Solid, _) => (1.0, 0.15),
+            _ => (1.0, 0.02),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -558,6 +689,49 @@ pub struct Light {
     /// What it is focused on, in words ("DSC chair", "cyc").
     #[serde(default)]
     pub focus: String,
+    /// 0 = soft edge, 1 = hard (below 0 = the usual for its kind).
+    #[serde(default = "usual_edge")]
+    pub edge: f32,
+    /// Follow spots: how much of a person the pool shows.
+    #[serde(default)]
+    pub iris: Iris,
+    /// The set piece or actor it follows, by piece id.
+    #[serde(default)]
+    pub track: Option<u32>,
+    #[serde(default)]
+    pub fx: LightFx,
+    #[serde(default)]
+    pub prism: bool,
+    /// Practicals: the set piece that is the lamp, by piece id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece: Option<u32>,
+    /// How many are piled up (speakers).
+    #[serde(default = "one")]
+    pub stack: u8,
+}
+
+fn usual_edge() -> f32 {
+    -1.0
+}
+fn one() -> u8 {
+    1
+}
+
+impl Light {
+    /// How hard its edge is.
+    pub fn edge_now(&self) -> f32 {
+        if self.edge >= 0.0 {
+            return self.edge.min(1.0);
+        }
+        match self.kind {
+            LightKind::Profile | LightKind::MovingSpot | LightKind::FollowSpot => 0.85,
+            LightKind::MovingBeam => 0.9,
+            LightKind::Par | LightKind::Pc => 0.6,
+            LightKind::LedWash => 0.1,
+            LightKind::Fresnel => 0.3,
+            _ => 0.25,
+        }
+    }
 }
 
 impl Default for Light {
@@ -574,12 +748,19 @@ impl Default for Light {
             gel: String::new(),
             gobo: 0,
             focus: String::new(),
+            edge: -1.0,
+            iris: Iris::Open,
+            track: None,
+            fx: LightFx::None,
+            prism: false,
+            piece: None,
+            stack: 1,
         }
     }
 }
 
-/// Common lighting gels (Lee numbers) with an approximate colour of the light through them.
-pub const GEL_LIBRARY: [(&str, [f32; 3]); 22] = [
+/// Common lighting gels (L = Lee, R = Rosco) with an approximate colour of the light through them.
+pub const GEL_LIBRARY: [(&str, [f32; 3]); 52] = [
     ("Open white (no colour)", [1.0, 0.96, 0.9]),
     ("L201 Full CT Blue", [0.70, 0.82, 1.0]),
     ("L202 Half CT Blue", [0.84, 0.90, 1.0]),
@@ -602,10 +783,40 @@ pub const GEL_LIBRARY: [(&str, [f32; 3]); 22] = [
     ("L117 Steel Blue", [0.68, 0.88, 1.0]),
     ("L139 Primary Green", [0.12, 0.75, 0.2]),
     ("L124 Dark Green", [0.1, 0.62, 0.38]),
+    ("L103 Straw", [1.00, 0.95, 0.75]),
+    ("L107 Light Rose", [1.00, 0.60, 0.65]),
+    ("L115 Peacock Blue", [0.00, 0.78, 0.72]),
+    ("L134 Golden Amber", [1.00, 0.50, 0.22]),
+    ("L135 Deep Golden Amber", [1.00, 0.36, 0.10]),
+    ("L161 Slate Blue", [0.36, 0.60, 1.00]),
+    ("L195 Zenith Blue", [0.05, 0.10, 0.80]),
+    ("L036 Medium Pink", [1.00, 0.55, 0.75]),
+    ("R02 Bastard Amber", [1.00, 0.84, 0.70]),
+    ("R08 Pale Gold", [1.00, 0.90, 0.68]),
+    ("R16 Light Amber", [1.00, 0.80, 0.42]),
+    ("R19 Fire", [1.00, 0.30, 0.10]),
+    ("R20 Medium Amber", [1.00, 0.62, 0.20]),
+    ("R22 Deep Amber", [1.00, 0.42, 0.08]),
+    ("R26 Light Red", [1.00, 0.12, 0.14]),
+    ("R27 Medium Red", [0.80, 0.03, 0.06]),
+    ("R33 No Color Pink", [1.00, 0.80, 0.84]),
+    ("R36 Medium Pink", [1.00, 0.48, 0.66]),
+    ("R44 Middle Rose", [1.00, 0.35, 0.70]),
+    ("R48 Rose Purple", [0.72, 0.30, 0.85]),
+    ("R54 Special Lavender", [0.82, 0.72, 1.00]),
+    ("R59 Indigo", [0.30, 0.10, 0.80]),
+    ("R60 No Color Blue", [0.80, 0.88, 1.00]),
+    ("R68 Parry Sky Blue", [0.28, 0.58, 1.00]),
+    ("R74 Night Blue", [0.10, 0.12, 0.75]),
+    ("R80 Primary Blue", [0.06, 0.25, 0.95]),
+    ("R83 Medium Blue", [0.10, 0.30, 0.85]),
+    ("R88 Light Green", [0.72, 1.00, 0.50]),
+    ("R90 Dark Yellow Green", [0.10, 0.60, 0.12]),
+    ("R95 Medium Blue Green", [0.00, 0.62, 0.60]),
 ];
 
 /// Gobo patterns the 3D preview can project.
-pub const GOBOS: [&str; 7] = ["None", "Leaf breakup", "Window panes", "Stars", "Water ripple", "Blinds / bars", "Dots"];
+pub const GOBOS: [&str; 11] = ["None", "Leaf breakup", "Window panes", "Stars", "Water ripple", "Blinds / bars", "Dots", "Square window", "Arch window", "Door", "Cross / crucifix"];
 
 /// Kinds of rigging you can add anywhere in the venue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -618,6 +829,10 @@ pub enum RigKind {
     Truss,
     /// Upright boom pipe on a floor base (side light).
     SideBoom,
+    /// Ladder of pipes hung at the side of the stage.
+    Ladder,
+    /// Tripod for a speaker.
+    SpeakerStand,
     /// Floor stand (tripod) for a fixture or speaker.
     FloorStand,
     /// Upright box-truss tower.
@@ -631,12 +846,14 @@ pub enum RigKind {
 }
 
 impl RigKind {
-    pub const ALL: [RigKind; 9] = [
+    pub const ALL: [RigKind; 11] = [
         RigKind::FohBar,
         RigKind::LxBar,
         RigKind::Truss,
         RigKind::SideBoom,
+        RigKind::Ladder,
         RigKind::FloorStand,
+        RigKind::SpeakerStand,
         RigKind::TrussTower,
         RigKind::Winch,
         RigKind::MaskingLeg,
@@ -647,7 +864,9 @@ impl RigKind {
             RigKind::FohBar => "FOH bar",
             RigKind::LxBar => "LX bar (stage electric)",
             RigKind::Truss => "Truss span",
-            RigKind::SideBoom => "Side boom",
+            RigKind::SideBoom => "Lighting boom",
+            RigKind::Ladder => "Lighting ladder",
+            RigKind::SpeakerStand => "Speaker stand",
             RigKind::FloorStand => "Floor stand",
             RigKind::TrussTower => "Truss tower",
             RigKind::Winch => "Motorised winch",
@@ -660,7 +879,8 @@ impl RigKind {
             RigKind::FohBar | RigKind::LxBar => "━",
             RigKind::Truss => "▤",
             RigKind::SideBoom => "┃",
-            RigKind::FloorStand => "⅄",
+            RigKind::FloorStand | RigKind::SpeakerStand => "⅄",
+            RigKind::Ladder => "▥",
             RigKind::TrussTower => "▥",
             RigKind::Winch => "⚙",
             RigKind::MaskingLeg | RigKind::MaskingBorder => "▮",
@@ -672,7 +892,7 @@ impl RigKind {
     }
     /// Stands upright (fixtures go up its height).
     pub fn is_upright(self) -> bool {
-        matches!(self, RigKind::SideBoom | RigKind::FloorStand | RigKind::TrussTower)
+        matches!(self, RigKind::SideBoom | RigKind::Ladder | RigKind::FloorStand | RigKind::SpeakerStand | RigKind::TrussTower)
     }
     /// Fixtures can be clamped to it.
     pub fn holds_fixtures(self) -> bool {
@@ -890,6 +1110,59 @@ pub struct Part {
     /// How much it lights up by itself (stars, lit windows).
     #[serde(default, skip_serializing_if = "is_dark")]
     pub glow: f32,
+    /// Bricks, boards, stripes…
+    #[serde(default, skip_serializing_if = "TexturePattern::is_plain")]
+    pub pattern: TexturePattern,
+    /// How much it shines (None = the usual for its material).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shine: Option<f32>,
+}
+
+/// A pattern painted over a surface.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TexturePattern {
+    #[default]
+    Plain,
+    Brick,
+    Boards,
+    Stone,
+    Tiles,
+    Stripes,
+    Checks,
+    Damask,
+}
+
+impl TexturePattern {
+    pub const ALL: [(TexturePattern, &'static str); 8] = [
+        (TexturePattern::Plain, "Plain"),
+        (TexturePattern::Brick, "Brick"),
+        (TexturePattern::Boards, "Boards"),
+        (TexturePattern::Stone, "Stone blocks"),
+        (TexturePattern::Tiles, "Roof tiles"),
+        (TexturePattern::Stripes, "Stripes"),
+        (TexturePattern::Checks, "Checks"),
+        (TexturePattern::Damask, "Wallpaper"),
+    ];
+    pub fn label(self) -> &'static str {
+        TexturePattern::ALL.iter().find(|x| x.0 == self).map(|x| x.1).unwrap_or("Plain")
+    }
+    pub fn is_plain(&self) -> bool {
+        *self == TexturePattern::Plain
+    }
+}
+
+/// A prop that can be switched on: a lamp that lights, a bell or telephone that rings.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Practical {
+    pub kind: PracticalKind,
+    /// 0 = off, 1 = on.
+    pub on: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PracticalKind {
+    Lamp,
+    Rings,
 }
 
 fn solid() -> f32 {
@@ -921,6 +1194,9 @@ pub struct Hinge {
     /// Lets handles and glazing bars swing with the leaf they sit on.
     #[serde(default)]
     pub pivot: Option<[f32; 3]>,
+    /// A drawer: instead of swinging it slides out this far (metres) when fully open.
+    #[serde(default)]
+    pub slide: f32,
 }
 
 /// What a template setting is measured in.
@@ -984,6 +1260,18 @@ pub struct LibItem {
     /// Made by Text to Object: the recipe it is rebuilt from (with the words that made it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<stagecraft_objectgen::Recipe>,
+    /// Made in Build Custom Piece from ready-made parts, so it can be opened and changed again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assembly: Option<crate::assembly::Assembly>,
+    /// A compound structure (porch, wheels, joints, roof) this is rebuilt from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structure: Option<Box<crate::compound::StageObject>>,
+    /// A roof put on top of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roof: Option<crate::compound::RoofSpec>,
+    /// A lamp, bell or telephone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub practical: Option<Practical>,
 }
 
 impl LibItem {
@@ -1052,6 +1340,21 @@ pub struct Piece {
     /// Made by Text to Object: the recipe it is rebuilt from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<stagecraft_objectgen::Recipe>,
+    /// Made in Build Custom Piece from ready-made parts, so it can be opened and changed again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assembly: Option<crate::assembly::Assembly>,
+    /// A compound structure (porch, wheels, joints, roof) this is rebuilt from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structure: Option<Box<crate::compound::StageObject>>,
+    /// A roof put on top of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roof: Option<crate::compound::RoofSpec>,
+    /// A lamp, bell or telephone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub practical: Option<Practical>,
+    /// A pattern over everything in its main colour.
+    #[serde(default, skip_serializing_if = "TexturePattern::is_plain")]
+    pub pattern: TexturePattern,
 }
 
 /// A flat joined to the edge of another flat by hinges (book flats, folding screens, a door
@@ -1107,4 +1410,7 @@ pub struct Project {
     /// The show-control workspace: cue lists, cue carts and their settings.
     #[serde(default)]
     pub workspace: stagecraft_showcontrol::model::Workspace,
+    /// Where cues move compound structures to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub structure_cues: Vec<crate::compound::StructureCueState>,
 }

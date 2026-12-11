@@ -34,9 +34,12 @@ pub mod lexicon;
 mod nature;
 mod parse;
 mod recipe;
+mod scenic;
 mod shape;
 mod vocab;
 
+pub use lex::lengths;
+pub use vocab::color_of as colour;
 pub use build::{bounds, build, Block, Swing, Tool};
 pub use curves::{arc_box, arc_outline};
 pub use kinds::*;

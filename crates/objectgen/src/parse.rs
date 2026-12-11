@@ -466,6 +466,13 @@ fn assemble(draft: &Draft, notes: &mut Vec<String>) -> Vec<Unit> {
         for p in places {
             let mut x = u.clone();
             x.place = p;
+            if p == Place::OnTop && x.feature.ends_with("roof") {
+                // "a house with a mansard roof": instead of its own roof, and as big as it is.
+                units[0].roof = None;
+                if d.sizes.plain.is_empty() && d.sizes.get(Dim::W).is_none() {
+                    (x.w, x.d) = (units[0].w + 0.3, units[0].d.max(0.6) + 0.3);
+                }
+            }
             units.push(x);
         }
     }

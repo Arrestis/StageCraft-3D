@@ -194,7 +194,9 @@ fn hinge_list(ui: &mut Ui, p: &mut Piece) {
             }
         }
         for (n, mut val, max) in names {
-            if ui.add(egui::Slider::new(&mut val, 0.0..=max.max(1.0)).suffix("°").text(n.as_str())).changed() {
+            let drawer = p.parts.iter().any(|q| q.hinge.as_ref().map(|h| h.slide > 0.0 && h.label == n).unwrap_or(false));
+            let sl = egui::Slider::new(&mut val, 0.0..=max.max(1.0)).suffix(if drawer { "%" } else { "°" }).fixed_decimals(0).text(n.as_str());
+            if ui.add(sl).changed() {
                 for (i, q) in p.parts.iter_mut().enumerate() {
                     let hit = q.hinge.as_ref().map(|h| name_of(i, h) == n).unwrap_or(false);
                     if hit {
@@ -208,7 +210,7 @@ fn hinge_list(ui: &mut Ui, p: &mut Piece) {
     });
 }
 
-pub const GELS:[(&str, [f32; 3]); 10] = [
+pub const GELS: [(&str, [f32; 3]); 10] = [
     ("Open white", [1.0, 0.97, 0.92]),
     ("Warm", [1.0, 0.8, 0.58]),
     ("Amber", [1.0, 0.62, 0.22]),
@@ -293,14 +295,22 @@ impl App {
                 });
             }
         });
-        let nl = self.state().lights.len();
-        egui::CollapsingHeader::new(format!("Lights ({nl})")).default_open(false).show(ui, |ui| {
-            for (i, l) in self.state().lights.iter().enumerate() {
-                if ui.selectable_label(sel == OBJ_LIGHT + i as u32, format!("{} · {:.0}%", l.name, l.intensity * 100.0)).clicked() {
-                    pick = Some(OBJ_LIGHT + i as u32);
-                }
+        for (title, lantern) in [("Lights", true), ("Audio & FX", false)] {
+            let n = self.state().lights.iter().filter(|l| l.kind.is_lantern() == lantern).count();
+            if n == 0 && !lantern {
+                continue;
             }
-        });
+            egui::CollapsingHeader::new(format!("{title} ({n})")).default_open(false).show(ui, |ui| {
+                let mut list: Vec<(usize, &Light)> = self.state().lights.iter().enumerate().filter(|(_, l)| l.kind.is_lantern() == lantern).collect();
+                list.sort_by_key(|(_, l)| l.dmx.channel);
+                for (i, l) in list {
+                    let num = if l.dmx.channel > 0 { format!("{} · ", l.dmx.channel) } else { String::new() };
+                    if ui.selectable_label(sel == OBJ_LIGHT + i as u32, format!("{num}{} · {:.0}%", l.name, l.intensity * 100.0)).clicked() {
+                        pick = Some(OBJ_LIGHT + i as u32);
+                    }
+                }
+            });
+        }
         let nr = self.project.rig.len();
         if nr > 0 {
             egui::CollapsingHeader::new(format!("Rigging you added ({nr})")).default_open(true).show(ui, |ui| {
@@ -429,7 +439,48 @@ impl App {
                 ui.text_edit_singleline(&mut p.name);
             });
             ui.label(RichText::new(&p.category).color(Color32::from_gray(150)));
-            moving_parts_bar(ui, p);
+            if p.structure.is_none() {
+                moving_parts_bar(ui, p);
+            }
+        }
+        // Patched lamps are worked from the plot, further down.
+        let patched = self.state().pieces.get(idx).map(|p| self.state().lights.iter().any(|l| l.piece == Some(p.id))).unwrap_or(false);
+        if let Some(k) = self.state_mut().pieces.get_mut(idx).filter(|_| !patched).and_then(|p| p.practical.as_mut()) {
+            match k.kind {
+                PracticalKind::Lamp => {
+                    ui.add(egui::Slider::new(&mut k.on, 0.0..=1.0).text("💡 how bright"));
+                }
+                PracticalKind::Rings => {
+                    let mut on = k.on > 0.5;
+                    if ui.checkbox(&mut on, "🔔 Ringing").changed() {
+                        k.on = if on { 1.0 } else { 0.0 };
+                    }
+                }
+            }
+            ui.label(RichText::new("A Stage cue can switch it too.").size(11.0).color(Color32::from_gray(150)));
+        }
+        self.structure_section(ui, idx, now);
+        self.piece_roof_section(ui, idx);
+        let p = &self.state().pieces[idx];
+        if p.structure.is_none() && p.hinged_to.is_none() {
+            let (name, lamp) = (p.name.clone(), p.practical.map(|k| k.kind == PracticalKind::Lamp).unwrap_or(false));
+            egui::CollapsingHeader::new("Move it on a cue").id_salt("piece_cues").show(ui, |ui| self.structure_cues(ui, idx, now));
+            if crate::library::pianos::is_piano(&name) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Finish");
+                    for (n, c) in crate::library::pianos::FINISHES {
+                        if ui.small_button(n).clicked() {
+                            self.state_mut().pieces[idx].color = c;
+                        }
+                    }
+                });
+            }
+            if lamp {
+                self.fitting_section(ui, idx, now);
+            }
+        }
+        {
+            let p = &mut self.state_mut().pieces[idx];
             if let Some(mut r) = p.recipe.clone() {
                 // Made by Text to Object: its recipe.
                 egui::CollapsingHeader::new(RichText::new("✨ Built from words").strong()).id_salt("recipe").default_open(true).show(ui, |ui| {
@@ -445,7 +496,9 @@ impl App {
                     }
                 });
             }
-            if p.template.is_some() {
+            if p.structure.is_some() {
+                // Its own sizes are above.
+            } else if p.template.is_some() {
                 flat_type_bar(ui, p, &lib);
                 template_editor(ui, p, feet);
                 egui::CollapsingHeader::new("Stretch overall").default_open(false).show(ui, |ui| {
@@ -518,6 +571,7 @@ impl App {
                     }
                 });
                 color_edit(ui, "Main colour", &mut p.color);
+                crate::structpanel::pattern_pick(ui, &mut p.pattern);
             });
             egui::CollapsingHeader::new("Staging").default_open(true).show(ui, |ui| {
                 if hinged {
@@ -579,8 +633,11 @@ impl App {
             2 => self.delete_selected(),
             3 => {
                 let p = self.state().pieces[idx].clone();
-                let item = LibItem { name: p.name.clone(), category: "Custom".into(), material: p.material, color: p.color, parts: scaled_parts(&p), template: None, recipe: None };
-                self.builder = Some(Builder { item, editing_piece: Some(p.id), editing_lib: None, preview_on_stage: false });
+                // Stretched pieces open as plain blocks, the size they are now.
+                let unstretched = (0..3).all(|i| (p.size[i] - p.base_size[i]).abs() < 1e-3);
+                let assembly = p.assembly.clone().filter(|_| unstretched);
+                let item = LibItem { name: p.name.clone(), category: "Custom".into(), material: p.material, color: p.color, parts: scaled_parts(&p), template: None, recipe: None, assembly, structure: None, roof: p.roof.clone(), practical: p.practical };
+                self.builder = Some(Builder { editing_piece: Some(p.id), preview_on_stage: false, ..Builder::new(item) });
             }
             4 => {
                 let p = self.state().pieces[idx].clone();
@@ -589,7 +646,7 @@ impl App {
                 let template = if unstretched { p.template.clone() } else { None };
                 let recipe = if unstretched { p.recipe.clone() } else { None };
                 let category = if recipe.is_some() { crate::textobj::CATEGORY } else { "Custom" };
-                self.project.custom_library.push(LibItem { name: p.name.clone(), category: category.into(), material: p.material, color: p.color, parts: scaled_parts(&p), template, recipe });
+                self.project.custom_library.push(LibItem { name: p.name.clone(), category: category.into(), material: p.material, color: p.color, parts: scaled_parts(&p), template, recipe, assembly: p.assembly.clone().filter(|_| unstretched), structure: p.structure.clone().filter(|_| unstretched), roof: p.roof.clone(), practical: p.practical });
                 self.notify(format!("Saved '{}' to My custom pieces", p.name), now);
             }
             5 => self.edit_piece_words(idx),
@@ -791,7 +848,7 @@ impl App {
             let s = self.state_mut();
             let d = s.battens.get(idx).map(|b| b.dist + 0.3).unwrap_or(1.0);
             let n = s.battens.len() + 1;
-            s.battens.push(Batten { name: format!("Line {n}"), kind: BattenKind::Scenery, dist: d, height: max, goods_h: 0.0, color: [80, 80, 80], open: 1.0, visible: true, opening: 0.0, border_h: 0.0 });
+            s.battens.push(Batten { name: format!("Line {n}"), kind: BattenKind::Scenery, dist: d, height: max, goods_h: 0.0, color: [80, 80, 80], open: 1.0, visible: true, opening: 0.0, border_h: 0.0, cloth: Cloth::Usual });
             self.sel = OBJ_BATTEN + (self.state().battens.len() - 1) as u32;
         }
     }
@@ -817,20 +874,24 @@ impl App {
         let mut aim = false;
         {
             let l = &mut self.state_mut().lights[idx];
-            heading(ui, "Light");
+            heading(ui, if l.kind.is_lantern() { "Light" } else { "Audio & FX" });
             ui.horizontal(|ui| {
                 ui.label("Name");
                 ui.text_edit_singleline(&mut l.name);
             });
             egui::ComboBox::from_label("Fixture").selected_text(l.kind.label()).show_ui(ui, |ui| {
-                for k in LightKind::ALL {
+                let like = l.kind.is_lantern();
+                let others = [LightKind::FollowSpot, LightKind::Hazer, LightKind::Fogger, LightKind::SpeakerSmall, LightKind::Speaker, LightKind::SpeakerLarge, LightKind::Subwoofer, LightKind::LineArray, LightKind::Monitor, LightKind::Microphone, LightKind::MicBoom];
+                for k in LightKind::ALL.into_iter().chain(others).filter(|k| k.is_lantern() == like) {
                     if ui.selectable_value(&mut l.kind, k, k.label()).clicked() {
                         l.beam_deg = k.default_beam();
                     }
                 }
             });
             ui.add(egui::Slider::new(&mut l.intensity, 0.0..=1.0).text("Level"));
-            ui.add(egui::Slider::new(&mut l.beam_deg, 5.0..=90.0).text("Beam").suffix("°"));
+            if l.kind.is_lantern() && l.iris == Iris::Open {
+                ui.add(egui::Slider::new(&mut l.beam_deg, 1.0..=90.0).text("Beam").suffix("°"));
+            }
             ui.horizontal(|ui| {
                 ui.label("Colour");
                 let mut c = l.color;
@@ -895,6 +956,9 @@ impl App {
                     remove = true;
                 }
             });
+        }
+        if !remove && self.light_extras(ui, idx) {
+            self.sync_rig_facts();
         }
         if !remove {
             self.light_patch_section(ui, idx);

@@ -5,13 +5,17 @@
 //! settings (sizes, counts, options, how far a door is open) and a generator that rebuilds
 //! the piece's parts from them, so any piece can be resized and its doors opened or shut.
 
+mod furniture;
+pub mod pianos;
+mod props;
+
 use crate::math::v3;
 use crate::model::*;
 
 // ------------------------------------------------------------------ part helpers
 
 fn part(shape: Shape, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32) -> Part {
-    Part { shape, offset: [x, y, z], size: [w.max(0.005), h.max(0.002), d.max(0.002)], rot: 0.0, color: None, material: None, hinge: None, opacity: 1.0, glow: 0.0 }
+    Part { shape, offset: [x, y, z], size: [w.max(0.005), h.max(0.002), d.max(0.002)], rot: 0.0, color: None, material: None, hinge: None, opacity: 1.0, glow: 0.0, pattern: Default::default(), shine: None }
 }
 fn bx(x: f32, y: f32, z: f32, w: f32, h: f32, d: f32) -> Part {
     part(Shape::Box, x, y, z, w, h, d)
@@ -58,6 +62,7 @@ fn hinged(parts: Vec<Part>, hx: f32, hz: f32, side: i8, open: f32, outwards: boo
                 max_deg: max,
                 label: label.into(),
                 pivot: Some([hx - p.offset[0], 0.0, hz - p.offset[2]]),
+                slide: 0.0,
             });
             p
         })
@@ -66,7 +71,7 @@ fn hinged(parts: Vec<Part>, hx: f32, hz: f32, side: i8, open: f32, outwards: boo
 
 /// A lid / trapdoor lifting about its own back bottom edge.
 fn lid(mut p: Part, open: f32, max: f32, label: &str) -> Part {
-    p.hinge = Some(Hinge { side: 0, open_deg: open, outwards: true, max_deg: max, label: label.into(), pivot: None });
+    p.hinge = Some(Hinge { side: 0, open_deg: open, outwards: true, max_deg: max, label: label.into(), pivot: None, slide: 0.0 });
     p
 }
 
@@ -593,10 +598,23 @@ pub fn generate(t: &Template) -> Vec<Part> {
 
 fn item(name: &str, cat: &str, mat: Material, color: [u8; 3], t: Template) -> LibItem {
     let parts = generate(&t);
-    LibItem { name: name.into(), category: cat.into(), material: mat, color, parts, template: Some(t), recipe: None }
+    LibItem { name: name.into(), category: cat.into(), material: mat, color, parts, template: Some(t), recipe: None, assembly: None, structure: None, roof: None, practical: None }
 }
 
-pub const CATEGORIES: [&str; 5] = ["Furniture", "Walls & Doors", "Levels & Stairs", "Exterior", "Rehearsal"];
+pub const CATEGORIES: [&str; 7] = ["Furniture", props::DRESSING, props::HAND, "Walls & Doors", "Levels & Stairs", "Exterior", "Rehearsal"];
+
+/// A piece with no settings beyond its size.
+fn fixed(name: &str, cat: &str, mat: Material, color: [u8; 3], parts: Vec<Part>) -> LibItem {
+    LibItem { name: name.into(), category: cat.into(), material: mat, color, parts, template: None, recipe: None, assembly: None, structure: None, roof: None, practical: None }
+}
+
+/// A piece from the Text to Object catalogue, by name.
+fn from_word(name: &str, cat: &str, word: &str) -> LibItem {
+    use stagecraft_objectgen as gen;
+    let i = gen::lexicon::find(word).unwrap_or(0);
+    let r = gen::Recipe { prompt: String::new(), name: name.into(), units: vec![gen::Unit::of_term(i)], spot: None };
+    LibItem { category: cat.into(), recipe: None, ..crate::textobj::item(&r) }
+}
 
 const S: &str = "Size";
 
@@ -1043,6 +1061,11 @@ pub fn presets() -> Vec<LibItem> {
         [240, 200, 40],
         tpl("spike", vec![len("size", "Mark size", S, 0.3, 0.05, 1.0), len("tape_w", "Tape width", S, 0.05, 0.012, 0.1)]),
     ));
+    v.extend(pianos::items());
+    v.extend(furniture::items());
+    v.extend(props::items());
+    // Grouped under their headings.
+    v.sort_by_key(|x| CATEGORIES.iter().position(|c| *c == x.category).unwrap_or(99));
     v
 }
 
@@ -1081,6 +1104,15 @@ pub fn make_piece(item: &LibItem, id: u32, pos: [f32; 3]) -> Piece {
         template: item.template.clone(),
         hinged_to: None,
         recipe: item.recipe.clone(),
+        assembly: item.assembly.clone(),
+        // Each one on the stage is its own.
+        structure: item.structure.clone().map(|mut s| {
+            s.id = format!("structure-{id}");
+            s
+        }),
+        roof: item.roof.clone(),
+        practical: item.practical,
+        pattern: Default::default(),
     }
 }
 
@@ -1124,6 +1156,9 @@ pub fn set_param(p: &mut Piece, key: &str, value: f32) -> bool {
 
 /// Does the piece have doors, lids, gates or drawers that open?
 pub fn has_moving_parts(p: &Piece) -> bool {
+    if let Some(s) = &p.structure {
+        return !s.joints.is_empty();
+    }
     match &p.template {
         Some(t) => t.params.iter().any(is_open_param),
         None => p.parts.iter().any(|q| q.hinge.is_some()),
@@ -1132,6 +1167,9 @@ pub fn has_moving_parts(p: &Piece) -> bool {
 
 /// Is anything on the piece open?
 pub fn is_open(p: &Piece) -> bool {
+    if let Some(s) = &p.structure {
+        return s.is_open();
+    }
     match &p.template {
         Some(t) => t.params.iter().any(|q| is_open_param(q) && q.value > q.min + 1e-3),
         None => p.parts.iter().any(|q| q.hinge.as_ref().map(|h| h.open_deg.abs() > 0.5).unwrap_or(false)),
@@ -1142,6 +1180,11 @@ pub fn is_open(p: &Piece) -> bool {
 pub fn toggle_open(p: &mut Piece) -> bool {
     if !has_moving_parts(p) {
         return false;
+    }
+    if let Some(mut s) = p.structure.as_deref().cloned() {
+        s.toggle_open();
+        crate::structbuild::change(p, s);
+        return true;
     }
     let shut = is_open(p);
     if let Some(t) = p.template.as_mut() {
@@ -1163,4 +1206,56 @@ pub fn toggle_open(p: &mut Piece) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_piece_is_sound() {
+        let all = presets();
+        let mut names: Vec<&str> = all.iter().map(|x| x.name.as_str()).collect();
+        names.sort_unstable();
+        let n = names.len();
+        names.dedup();
+        assert_eq!(n, names.len(), "no two share a name");
+        for it in &all {
+            assert!(CATEGORIES.contains(&it.category.as_str()), "{}", it.name);
+            let (lo, hi) = it.bounds();
+            assert!(it.parts.iter().all(|p| p.size.iter().all(|x| *x > 0.0 && x.is_finite())), "{}", it.name);
+            assert!((0..3).all(|i| hi[i] - lo[i] < 6.0) && lo[1] > -0.03, "{}: {lo:?} {hi:?}", it.name);
+            // Everything that opens opens.
+            let mut p = make_piece(it, 1, [0.0; 3]);
+            if has_moving_parts(&p) {
+                let was = is_open(&p);
+                toggle_open(&mut p);
+                assert_ne!(was, is_open(&p), "{}", it.name);
+            }
+        }
+        for n in ["Petite grand piano (1.4 m)", "Baby grand piano (1.8 m)", "Parlour grand piano (1.9 m)", "Ballroom grand piano (2.25 m)", "Concert grand piano (2.75 m)", "Concert grand piano (3.7 m)"] {
+            let it = all.iter().find(|x| x.name == n).unwrap();
+            let (lo, hi) = it.bounds();
+            let want: f32 = n.split('(').nth(1).unwrap().trim_end_matches(" m)").parse().unwrap();
+            assert!((hi[0] - lo[0] - want).abs() < 0.12, "{n} is {}", hi[0] - lo[0]);
+        }
+        assert!(all.iter().filter(|x| x.practical.is_some()).count() >= 6);
+    }
+
+    /// Everything in the library, to look over by eye: `cargo test library_sheet -- --ignored`.
+    #[test]
+    #[ignore]
+    fn library_sheet() {
+        let all: Vec<LibItem> = presets().into_iter().filter(|x| x.template.is_none()).collect();
+        let (w, h, cols) = (200usize, 160usize, 9usize);
+        let mut sheet = image::RgbaImage::new((w * cols) as u32, (h * all.len().div_ceil(cols)) as u32);
+        for (i, it) in all.iter().enumerate() {
+            let img = crate::textpanel::picture(it, 28.0, w, h);
+            for (k, p) in img.pixels.iter().enumerate() {
+                sheet.put_pixel(((i % cols) * w + k % w) as u32, ((i / cols) * h + k / w) as u32, image::Rgba(p.to_array()));
+            }
+        }
+        std::fs::create_dir_all("target/sheets").unwrap();
+        sheet.save("target/sheets/library.png").unwrap();
+    }
 }

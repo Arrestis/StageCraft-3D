@@ -328,7 +328,7 @@ pub(crate) fn legged_deck(u: &Unit) -> Vec<Block> {
 }
 
 /// A rail `w` long and `h` high, along the front of wherever it's put.
-fn rail_blocks(w: f32, h: f32, style: Style, f: Finish) -> Vec<Block> {
+pub(crate) fn rail_blocks(w: f32, h: f32, style: Style, f: Finish) -> Vec<Block> {
     let mut v = Vec::new();
     if style == Style::Handrail {
         let t = 0.045;

@@ -422,6 +422,7 @@ pub fn default_battens(v: &Venue) -> Vec<Batten> {
             visible: true,
             opening: 0.0,
             border_h: 0.0,
+        cloth: Default::default(),
         });
     };
     let black = [24, 24, 28];
@@ -459,6 +460,7 @@ pub fn default_battens(v: &Venue) -> Vec<Batten> {
         visible: true,
         opening: 0.0,
         border_h: 0.0,
+        cloth: Default::default(),
     });
     if !fly {
         // Dead hung goods sit at their lowest useful trim.
@@ -475,7 +477,7 @@ pub fn default_battens(v: &Venue) -> Vec<Batten> {
 
 #[allow(clippy::too_many_arguments)]
 fn line(name: &str, kind: BattenKind, dist: f32, height: f32, goods_h: f32, color: [u8; 3], opening: f32, border_h: f32) -> Batten {
-    Batten { name: name.into(), kind, dist, height, goods_h, color, open: 1.0, visible: true, opening, border_h }
+    Batten { name: name.into(), kind, dist, height, goods_h, color, open: 1.0, visible: true, opening, border_h, cloth: Default::default() }
 }
 
 /// Capitol Theatre Tamworth: the venue's published hanging plot (distances from the setting
@@ -559,6 +561,7 @@ fn end_stage_battens(v: &Venue) -> Vec<Batten> {
         visible: true,
         opening: 0.0,
         border_h: 0.0,
+        cloth: Default::default(),
     };
     vec![
         mk("Stage LX bar", BattenKind::Lighting, 0.35, max, 0.0, [60, 60, 60], 1.0),
@@ -809,7 +812,7 @@ pub fn fresh_state(v: &Venue) -> StageState {
     let battens = default_battens(v);
     let mut lights = default_lights(v, &battens);
     crate::patch::auto_patch(&mut lights);
-    StageState {
+    let mut st = StageState {
         pieces: Vec::new(),
         battens,
         lights,
@@ -825,5 +828,8 @@ pub fn fresh_state(v: &Venue) -> StageState {
         stage_lift: 0.0,
         house_lights: 0.1,
         notes: String::new(),
-    }
+    };
+    crate::lightplot::number(&mut st, &mut []);
+    crate::lightplot::name_lanterns(&mut st);
+    st
 }

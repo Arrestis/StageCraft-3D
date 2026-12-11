@@ -21,6 +21,7 @@ pub fn empty_project(v: Venue) -> Project {
         rig: Vec::new(),
         show: Default::default(),
         workspace: Default::default(),
+        structure_cues: Vec::new(),
     }
 }
 
@@ -240,7 +241,7 @@ pub fn apply_look(s: &mut StageState, look: &str) {
 /// a cart pad.
 fn sample_cues(s1: &StageState, s2: &StageState) -> crate::show::Workspace {
     use crate::show::*;
-    let look = |st: &StageState| -> Vec<LightLevel> { st.lights.iter().map(|l| LightLevel { name: l.name.clone(), intensity: l.intensity, color: l.color }).collect() };
+    let look = |st: &StageState| -> Vec<LightLevel> { st.lights.iter().map(|l| LightLevel { name: l.name.clone(), intensity: l.intensity, color: l.color, pose: None }).collect() };
     let with = |st: &StageState, name: &str| {
         let mut c = st.clone();
         apply_look(&mut c, name);

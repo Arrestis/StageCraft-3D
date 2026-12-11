@@ -6,6 +6,7 @@
 
 use crate::panels::*;
 use egui::{Color32, RichText, Ui};
+use stagecraft_objectgen::lexicon::{Cat, TERMS};
 use stagecraft_objectgen::{Base, Face, Finish, FinishKind, Opening, OpeningKind, Place, Recipe, Roof, RoofKind, Style, Tag, Unit};
 
 const GREY: Color32 = Color32::from_rgb(150, 150, 150);
@@ -194,7 +195,7 @@ fn scenic_edit(ui: &mut Ui, u: &mut Unit, feet: bool) -> bool {
     c
 }
 
-fn unit_edit(ui: &mut Ui, u: &mut Unit, first: bool, feet: bool) -> (bool, bool) {
+pub fn unit_edit(ui: &mut Ui, u: &mut Unit, first: bool, feet: bool) -> (bool, bool) {
     let (mut c, mut remove) = (false, false);
     if !first {
         ui.horizontal(|ui| {
@@ -217,8 +218,8 @@ fn unit_edit(ui: &mut Ui, u: &mut Unit, first: bool, feet: bool) -> (bool, bool)
         c |= len_edit(ui, if u.base == Base::CurvedStairs { "Outside radius" } else if u.base.is_thin() { "Thickness" } else { "Depth" }, &mut u.d, feet, 0.01, 30.0);
     }
     c |= len_edit(ui, "Height", &mut u.h, feet, 0.05, 30.0);
-    if u.base == Base::Stairs || u.base.leads_round() {
-        c |= ui.add(egui::Slider::new(&mut u.treads, 1..=30).text("treads")).changed();
+    if u.has_treads() {
+        c |= ui.add(egui::Slider::new(&mut u.treads, 1..=40).text("treads")).changed();
     }
     c |= scenic_edit(ui, u, feet);
     c |= ui.add(egui::Slider::new(&mut u.count, 1..=12).text("how many")).changed();
@@ -323,6 +324,26 @@ pub fn recipe_editor(ui: &mut Ui, r: &mut Recipe, feet: bool) -> bool {
                     ui.close();
                 }
             }
+                });
+            }
+            ui.separator();
+            for cat in Cat::ALL {
+                let named: Vec<usize> = (0..TERMS.len()).filter(|i| TERMS[*i].cat == cat && TERMS[*i].base.is_named()).collect();
+                if named.is_empty() {
+                    continue;
+                }
+                ui.menu_button(format!("More {}", cat.label().to_lowercase()), |ui| {
+                    egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                        for i in named {
+                            if ui.button(TERMS[i].label).on_hover_text(TERMS[i].what).clicked() {
+                                let mut u = Unit::of_term(i);
+                                u.place = u.usual_place(r.units[0].base);
+                                r.units.push(u);
+                                c = true;
+                                ui.close();
+                            }
+                        }
+                    });
                 });
             }
         });

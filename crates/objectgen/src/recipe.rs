@@ -376,6 +376,9 @@ pub struct Unit {
     /// Which of many it is: the same number always grows the same tree.
     #[serde(default)]
     pub seed: u32,
+    /// Named architecture: which piece it is ("mansard roof").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub feature: String,
 }
 
 fn usual() -> f32 {
@@ -427,7 +430,22 @@ impl Unit {
             cornice: false,
             dado: false,
             seed: 0,
+            feature: String::new(),
         }
+    }
+    /// A thing from the lexicon at its usual size.
+    pub fn of_term(term: usize) -> Unit {
+        let mut r = Recipe { prompt: String::new(), name: String::new(), units: vec![crate::shape::make_unit(&crate::draft::DUnit::new(term), &mut Vec::new()).0], spot: None };
+        r.fit();
+        r.units.remove(0)
+    }
+    /// Has a number of treads that can be changed.
+    pub fn has_treads(&self) -> bool {
+        self.base == Base::Stairs || self.base.leads_round() || crate::scenic::has_treads(&self.feature)
+    }
+    /// Its entry in the lexicon, for named architecture.
+    fn named(&self) -> Option<&'static crate::lexicon::Term> {
+        crate::lexicon::find(&self.feature).map(|i| &crate::lexicon::TERMS[i])
     }
     /// Make it another variety, with that variety's usual colour and see-through-ness.
     pub fn restyle(&mut self, s: Style) {
@@ -451,6 +469,9 @@ impl Unit {
     }
     /// Where it goes when it's added to something else.
     pub fn usual_place(&self, main: Base) -> Place {
+        if let Some(p) = self.named().and_then(|t| t.place) {
+            return p;
+        }
         match self.base {
             Base::Stairs | Base::Ramp | Base::CurvedStairs | Base::Vine | Base::HangingFoliage => Place::Front,
             Base::CurvedWall if self.style == Style::Bay => Place::Front,
@@ -558,7 +579,7 @@ impl Recipe {
                 *v = n;
             }
             u.count = u.count.clamp(1, 24);
-            u.treads = if matches!(u.base, Base::Stairs | Base::CurvedStairs | Base::SpiralStairs) { u.treads.clamp(1, 60) } else { 0 };
+            u.treads = if u.has_treads() { u.treads.clamp(1, 60) } else { 0 };
             u.arc = match u.base {
                 Base::SpiralStairs => ok(u.arc, 60.0, 1080.0),
                 Base::CurvedWall | Base::CurvedPlatform | Base::SCurve | Base::CurvedStairs => ok(u.arc, 10.0, 360.0),
