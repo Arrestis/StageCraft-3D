@@ -341,6 +341,10 @@ pub enum Style {
     Post,
     // Walls
     BookFlat,
+    /// A flat hinged on one edge, that swings open like a door.
+    HingedFlat,
+    /// Two flats hinged on their outside edges, meeting in the middle.
+    BiParting,
     Facade,
     Bay,
     Apse,
@@ -393,6 +397,8 @@ impl Style {
             Style::Pedestal => "Pedestal",
             Style::Post => "Post",
             Style::BookFlat => "Book flat",
+            Style::HingedFlat => "Hinged flat",
+            Style::BiParting => "Bi-parting flats",
             Style::Facade => "Facade",
             Style::Bay => "Bay",
             Style::Apse => "Apse",

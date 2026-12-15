@@ -1116,6 +1116,17 @@ pub struct Part {
     /// How much it shines (None = the usual for its material).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shine: Option<f32>,
+    /// Wallpaper: the second colour of its pattern, and how big the pattern is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paint: Option<PartPaint>,
+}
+
+/// The second colour and size of a two-colour wallpaper pattern.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PartPaint {
+    pub accent: [u8; 3],
+    #[serde(default = "solid")]
+    pub scale: f32,
 }
 
 /// A pattern painted over a surface.
@@ -1130,10 +1141,19 @@ pub enum TexturePattern {
     Stripes,
     Checks,
     Damask,
+    // Two-colour wallpapers and wall treatments (the second colour is `Part.paint`).
+    DamaskPaper,
+    Floral,
+    Striped,
+    BrickVeneer,
+    Wainscot,
+    Plaster,
+    Peeling,
+    ScenicPaint,
 }
 
 impl TexturePattern {
-    pub const ALL: [(TexturePattern, &'static str); 8] = [
+    pub const ALL: [(TexturePattern, &'static str); 16] = [
         (TexturePattern::Plain, "Plain"),
         (TexturePattern::Brick, "Brick"),
         (TexturePattern::Boards, "Boards"),
@@ -1142,12 +1162,39 @@ impl TexturePattern {
         (TexturePattern::Stripes, "Stripes"),
         (TexturePattern::Checks, "Checks"),
         (TexturePattern::Damask, "Wallpaper"),
+        (TexturePattern::DamaskPaper, "Victorian damask"),
+        (TexturePattern::Floral, "Floral vintage"),
+        (TexturePattern::Striped, "Striped parlour"),
+        (TexturePattern::BrickVeneer, "Brick veneer"),
+        (TexturePattern::Wainscot, "Wood wainscoting"),
+        (TexturePattern::Plaster, "Plaster"),
+        (TexturePattern::Peeling, "Peeling aged wallpaper"),
+        (TexturePattern::ScenicPaint, "Solid scenic paint"),
     ];
     pub fn label(self) -> &'static str {
         TexturePattern::ALL.iter().find(|x| x.0 == self).map(|x| x.1).unwrap_or("Plain")
     }
     pub fn is_plain(&self) -> bool {
         *self == TexturePattern::Plain
+    }
+    /// Painted in two colours: the part's own and an accent.
+    pub fn two_tone(self) -> bool {
+        self as u8 >= TexturePattern::DamaskPaper as u8
+    }
+    /// The usual accent colour for a two-colour pattern.
+    pub fn usual_accent(self) -> [u8; 3] {
+        use stagecraft_objectgen::Paper as P;
+        let p = match self {
+            TexturePattern::DamaskPaper => P::Damask,
+            TexturePattern::Floral => P::Floral,
+            TexturePattern::Striped => P::Striped,
+            TexturePattern::BrickVeneer => P::Brick,
+            TexturePattern::Wainscot => P::Wainscot,
+            TexturePattern::Plaster => P::Plaster,
+            TexturePattern::Peeling => P::Peeling,
+            _ => P::Paint,
+        };
+        p.colours().1
     }
 }
 

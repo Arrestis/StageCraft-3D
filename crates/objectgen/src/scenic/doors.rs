@@ -138,7 +138,7 @@ pub(super) fn build(v: &mut V, u: &Unit) -> bool {
                 v.push(bx(0.0, 0.0, s * (d - t) * 0.5, iw, h, t));
             }
             let mut lid = bx(0.0, h - 0.04f32.min(h * 0.3), 0.0, iw - 0.01, 0.04f32.min(h * 0.3), (d - 2.0 * t - 0.01).max(0.05));
-            lid.swing = Some(Swing { side: 0, open_deg: 70.0, label: "Trap door".into(), pivot: None });
+            lid.swing = Some(Swing::new(0, 70.0, "Trap door", None));
             v.push(lid);
         }
         "cell door" => {

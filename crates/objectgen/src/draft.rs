@@ -79,11 +79,13 @@ pub struct DOpen {
     pub ajar: bool,
     pub shutters: bool,
     pub look: Look,
+    /// Swings in (Some(true)) or out.
+    pub inward: Option<bool>,
 }
 
 impl DOpen {
     pub fn new(kind: OpeningKind) -> DOpen {
-        DOpen { kind, count: 1, sizes: Sizes::default(), faces: Vec::new(), x: None, double: false, arched: false, frame: None, ajar: false, shutters: false, look: Look::default() }
+        DOpen { kind, count: 1, sizes: Sizes::default(), faces: Vec::new(), x: None, double: false, arched: false, frame: None, ajar: false, shutters: false, look: Look::default(), inward: None }
     }
 }
 
@@ -127,6 +129,21 @@ pub struct DUnit {
     pub deg: Option<f32>,
     /// "open front and back": later bare sides are left out too.
     opening_sides: bool,
+    /// Curved stairs turning left (Some(true)) or right.
+    pub turn_left: Option<bool>,
+    pub rail_side: Option<RailSide>,
+    pub rail_style: Option<RailStyle>,
+    /// A railing was just asked for: "on the left" says which side it goes on.
+    pub rail_just: bool,
+    /// Flats: where they hinge, and which way they swing.
+    pub hinge: Option<HingeEdge>,
+    pub swing_in: Option<bool>,
+    pub ajar: bool,
+    /// Wallpaper (Some(None) = wallpaper of the usual kind) and which side it goes on.
+    pub paper: Option<Paper>,
+    pub paper_side: Option<PaperSide>,
+    pub window_boxes: bool,
+    pub dressed: bool,
 }
 
 impl DUnit {
@@ -161,6 +178,17 @@ impl DUnit {
             grow: [1.0; 3],
             deg: None,
             opening_sides: false,
+            turn_left: None,
+            rail_side: None,
+            rail_style: None,
+            rail_just: false,
+            hinge: None,
+            swing_in: None,
+            ajar: false,
+            paper: None,
+            paper_side: None,
+            window_boxes: false,
+            dressed: false,
         }
     }
     /// Comes with a door and a roof unless told otherwise.
@@ -259,6 +287,8 @@ impl Draft {
                     Mod::Flag(Flag::Frame) => o.frame = Some(true),
                     Mod::Flag(Flag::NoFrame) => o.frame = Some(false),
                     Mod::Flag(Flag::Ajar) => o.ajar = true,
+                    Mod::Flag(Flag::Outward) => o.inward = Some(false),
+                    Mod::Flag(Flag::Inward) => o.inward = Some(true),
                     // Anything else describes the box the door is in.
                     other => self.apply_unit(other, i),
                 }
@@ -283,6 +313,23 @@ impl Draft {
     }
     fn apply_unit(&mut self, m: Mod, i: usize) {
         let u = &mut self.units[i];
+        let stairs = matches!(u.base, Base::Stairs | Base::CurvedStairs | Base::SpiralStairs);
+        // "banisters on the left": which side the railing goes on.
+        if let (Mod::Faces(f), true) = (&m, u.rail_just && stairs) {
+            let (l, r) = (f.contains(&Face::Left), f.contains(&Face::Right));
+            if l || r {
+                u.rail_side = Some(if l && r { RailSide::Both } else if l { RailSide::Left } else { RailSide::Right });
+                u.rail_just = false;
+                return;
+            }
+        }
+        // "a hinged flat hinged on the left".
+        if let (Mod::Faces(f), Style::HingedFlat) = (&m, u.term.style) {
+            if f.len() == 1 && matches!(f[0], Face::Left | Face::Right) {
+                u.hinge = Some(if f[0] == Face::Left { HingeEdge::Left } else { HingeEdge::Right });
+                return;
+            }
+        }
         match m {
             Mod::Count(n) => u.count = n,
             Mod::Sizes(s) => u.sizes.plain.extend(s),
@@ -325,6 +372,25 @@ impl Draft {
             Mod::Flag(Flag::WideTop) => u.wide_top = true,
             Mod::Flag(Flag::Sheer) => u.sheer = true,
             Mod::Flag(Flag::Wainscot) => u.dado = true,
+            Mod::Flag(Flag::TurnLeft) => (u.turn_left, u.curved) = (Some(true), true),
+            Mod::Flag(Flag::TurnRight) => (u.turn_left, u.curved) = (Some(false), true),
+            Mod::Flag(Flag::RailBoth) if stairs => (u.rail_side, u.rail) = (Some(RailSide::Both), true),
+            Mod::Flag(Flag::TurnedRail) if stairs => (u.rail_style, u.rail) = (Some(RailStyle::Turned), true),
+            Mod::Flag(Flag::ModernRail) if stairs => (u.rail_style, u.rail) = (Some(RailStyle::Modern), true),
+            Mod::Flag(Flag::PipeRail) if stairs => (u.rail_style, u.rail) = (Some(RailStyle::Pipe), true),
+            Mod::Flag(Flag::Outward) => u.swing_in = Some(false),
+            Mod::Flag(Flag::Inward) => u.swing_in = Some(true),
+            Mod::Flag(Flag::Ajar) => u.ajar = true,
+            Mod::Flag(Flag::Inside) => u.paper_side = Some(PaperSide::Inside),
+            Mod::Flag(Flag::Outside) => u.paper_side = Some(PaperSide::Outside),
+            // A named paper wins over plain "wallpaper".
+            Mod::Flag(Flag::Paper(p)) => {
+                if p != Paper::None || u.paper.is_none() {
+                    u.paper = Some(p);
+                }
+            }
+            Mod::Flag(Flag::WindowBox) => u.window_boxes = true,
+            Mod::Flag(Flag::Dressed) => u.dressed = true,
             Mod::Flag(Flag::Cornice) => u.cornice = true,
             Mod::Flag(Flag::Small) => u.grow = u.grow.map(|x| x * 0.7),
             Mod::Flag(Flag::Large) => u.grow = u.grow.map(|x| x * 1.4),

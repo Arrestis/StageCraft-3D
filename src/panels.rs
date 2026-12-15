@@ -106,6 +106,10 @@ impl App {
                     ui.close();
                     self.export_png(&ctx);
                 }
+                if ui.button("📐 Export building plans for set pieces (PDF)…").on_hover_text("A printable A3 sheet for every set piece in this scene: plan, front and side to scale, sizes and a parts list").clicked() {
+                    ui.close();
+                    self.export_plans(None, now);
+                }
                 ui.separator();
                 if ui.button("🖼 Start-up screen & theatre company…").clicked() {
                     ui.close();
@@ -681,6 +685,9 @@ impl App {
         }
         if ui.button("📷 Export PNG snapshot of this view…").clicked() {
             self.export_png(&ctx);
+        }
+        if ui.button("📐 Export building plans for set pieces (PDF)…").on_hover_text("A printable A3 sheet for every set piece in this scene: plan, front and side to scale, sizes and a parts list").clicked() {
+            self.export_plans(None, now);
         }
     }
 }

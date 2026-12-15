@@ -221,6 +221,9 @@ impl Reader<'_> {
                 K::Corners => mods.push(Mod::Place(Place::Corners)),
                 K::Break => {
                     self.d.flush();
+                    for u in self.d.units.iter_mut() {
+                        u.rail_just = false;
+                    }
                     (self.noun, self.article, self.the) = (false, false, false);
                 }
                 K::Article => (self.article, self.the) = (true, false),
@@ -370,10 +373,19 @@ impl Reader<'_> {
                     let u = d.walled();
                     d.cut(u, DOpen::new(OpeningKind::Curtain));
                 } else if base == Base::Rail && d.units.last().map(|u| matches!(u.base, Base::Stairs | Base::CurvedStairs | Base::SpiralStairs | Base::Balcony)).unwrap_or(false) {
-                    // "stairs with handrails"
+                    // "stairs with handrails", "banisters on both sides"
                     let u = d.units.len() - 1;
                     d.units[u].rail = true;
+                    d.units[u].rail_just = true;
+                    if style == Style::Plain && d.units[u].rail_style.is_none() {
+                        // Balustrades and banisters are turned; handrails and railings plain.
+                        d.units[u].rail_style = Some(RailStyle::Turned);
+                    }
                     d.cur = Target::Unit(u);
+                } else if base == Base::Wall && matches!(style, Style::HingedFlat | Style::BiParting) && d.units.iter().any(|u| u.base == Base::Box) {
+                    // "a box with two hinged flats in the front": doors made of flats.
+                    let u = d.units.iter().rposition(|u| u.base == Base::Box).unwrap_or(0);
+                    d.cut(u, DOpen::new(OpeningKind::FlatDoors));
                 } else {
                     d.start(t);
                 }
@@ -431,6 +443,29 @@ fn assemble(draft: &Draft, notes: &mut Vec<String>) -> Vec<Unit> {
         if i == 0 {
             units.push(u);
             continue;
+        }
+        // Plants with a flat, a box or stairs: set dressing on it, unless told where to go.
+        let dressable = matches!(units[0].base, Base::Box | Base::Wall | Base::Stairs | Base::CurvedStairs | Base::SpiralStairs);
+        if dressable && d.places.is_empty() {
+            let dr = &mut units[0].dressing;
+            let taken = match d.base {
+                Base::PottedPlant | Base::Flowers if d.label != "Window box" => {
+                    dr.potted = true;
+                    true
+                }
+                Base::Vine | Base::HangingFoliage => {
+                    dr.ivy = true;
+                    true
+                }
+                Base::Fern | Base::Bush => {
+                    dr.ferns = true;
+                    true
+                }
+                _ => false,
+            };
+            if taken {
+                continue;
+            }
         }
         let m = &units[0];
         let (mw, mh, mbase) = (m.w, m.h, m.base);

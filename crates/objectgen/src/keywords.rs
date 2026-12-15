@@ -53,6 +53,29 @@ pub const EXAMPLES: &[&str] = &[
     "forest backdrop 9m wide 5m tall",
     "spiral stairs 2m diameter 3m high",
     "a stone gothic arch 2m wide and 3m tall with ivy",
+    "curved stairs curving right 3m tall with banisters on both sides",
+    "box 3m x 2m with 2 hinged flats in the front meeting in the middle that open outward, floral wallpaper inside and potted plants",
+    "hinged book flat 2.4m wide 3m tall with wainscoting and climbing ivy",
+];
+
+const STAIRS_FLATS: &[Row] = &[
+    ("curving left", &["curving right", "left-hand stairs", "right-hand stairs", "anticlockwise", "clockwise", "turning left"], "Which way curved stairs turn as you climb them", "curving left", "curved stairs curving left 2m tall"),
+    ("step height", &["riser height"], "How high each step is; the number of steps follows the height", "step height 18cm", "stairs 1m wide 1.08m high step height 18cm"),
+    ("step length", &["tread depth"], "How deep each step is (curved stairs: along the middle of the flight)", "tread depth 28cm", "curved stairs 2m high tread depth 30cm"),
+    ("banister", &["banisters", "balustrade", "turned balusters"], "Turned timber balusters with newel posts", "with banisters", "stairs 1m wide 1.2m high with banisters"),
+    ("railing", &["handrail", "modern rail"], "A timber handrail on slim iron balusters", "with a railing", "stairs 1m wide 1.2m high with a modern rail"),
+    ("pipe rail", &["stage pipe", "pipe railings"], "Steel pipe rails, for backstage and escape stairs", "with pipe rails", "stairs 1m wide 1.8m high with pipe rails"),
+    ("on both sides", &["on the left", "on the right", "both railings"], "Which side the railings go on, as you climb", "with banisters on both sides", "curved stairs curving right 3m tall with banisters on both sides"),
+    ("hinged on the left", &["hinged on the right"], "The edge a hinged flat swings on", "hinged on the left", "a hinged flat 1.2m x 2.4m hinged on the left"),
+    ("two flats meeting in the middle", &["2 hinged flats", "double flat doors", "french flats"], "On a box: two flats hinged on the corners that meet in the middle like doors", "with 2 hinged flats in the front meeting in the middle", "box 3m x 2m with 2 hinged flats in the front meeting in the middle"),
+    ("open outward", &["outward opening", "open inward"], "Which way doors and flats swing", "that open outward", "bi-parting flats 2.4m wide 2.4m tall opening outward"),
+    ("wallpaper", &["damask", "floral", "striped", "brick veneer", "peeling", "scenic paint"], "Wallpaper or a wall treatment on a flat or a box", "with floral wallpaper", "a wall 3m x 2.4m with striped wallpaper"),
+    ("inside", &["outside"], "Which side the wallpaper goes on (boxes: inside; flats: front)", "with damask wallpaper inside", "a room 4m x 3m x 2.6m with damask wallpaper inside"),
+    ("with plants", &["potted plants"], "Potted plants either side of the way in", "with potted plants", "a wall 3m x 2.4m with a door and potted plants"),
+    ("climbing ivy", &["hanging vines", "ivy"], "Ivy draped along the top and climbing up one end", "with climbing ivy", "a flat 2.4m x 3m with climbing ivy"),
+    ("window box", &["window boxes"], "Flowers in a box under each window", "with window boxes", "a wall 3m x 2.6m with two windows and window boxes"),
+    ("ferns", &["shrubs"], "Ferns along the foot", "with ferns", "a wall 3m x 2.4m with ferns"),
+    ("dressed", &["set dressed"], "Wallpaper and potted plants in one word", "dressed", "a dressed box 2m x 2m x 2.4m with a door"),
 ];
 
 /// A describing word: the word, others like it, what it does, what it adds, an example.
@@ -163,6 +186,7 @@ pub fn categories() -> &'static [Category] {
             cat("Roofs & Buildings", "Roofs to put on top, and towers, tents and shelters.", things(Cat::Roofs)),
             cat("Fences & Features", "Fences, gates, fireplaces, fountains and trim.", things(Cat::Details)),
             cat("Openings & Roofs", "Cut openings into a box or a wall, and put a roof on it.", rows(OPENINGS)),
+            cat("Stairs, Hinged Flats & Set Dressing", "Turn curved stairs left or right, size the steps, add banisters; hinge flats so they open and shut; dress them with wallpaper and plants.", rows(STAIRS_FLATS)),
             cat("Furniture & Props", "Things to sit on, eat at and hide in.", things(Cat::Furniture)),
             cat("Dimensions, Curves & Stage Directions", "Sizes in any unit, how far round, and where. With no unit, sizes are in metres (or feet, if you work in feet).", rows(SIZES)),
             cat("Materials", "What it's made of. Put these before what they describe: a red door, brick walls.", rows(MATERIALS)),

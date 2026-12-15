@@ -163,12 +163,30 @@ pub fn piece_geo(g: &mut Geo, p: &Piece, base: V3, rot: f32, obj: u32, highlight
         let po = V3::from_arr(part.offset);
         let prot = part.rot;
         let pat = if part.pattern.is_plain() && part.color.is_none() { p.pattern } else { part.pattern };
-        if !pat.is_plain() {
-            let o = v3(po.x * sx, po.y * sy, po.z * sz).rot_y(rot) + base;
-            let mt = &mut g.mats[mat as usize];
-            (mt.pat, mt.org, mt.ang) = (pat as u8, o, prot + rot);
-        }
         let hinge = part.hinge.clone();
+        if !pat.is_plain() {
+            // A swinging leaf carries its pattern round with it.
+            let theta = match &hinge {
+                Some(h) if h.side != 0 && h.slide <= 0.0 => {
+                    let a = h.open_deg.clamp(-180.0, 180.0);
+                    let side = h.side.signum() as f32;
+                    if h.outwards { side * a } else { -side * a }
+                }
+                _ => 0.0,
+            };
+            let mut l = V3::ZERO;
+            if let Some(h) = &hinge {
+                l = swing_point(l, ps, h);
+            }
+            let o = v3((l.rot_y(prot) + po).x * sx, (l.rot_y(prot) + po).y * sy, (l.rot_y(prot) + po).z * sz).rot_y(rot) + base;
+            let mt = &mut g.mats[mat as usize];
+            (mt.pat, mt.org, mt.ang) = (pat as u8, o, prot + rot + theta);
+            if pat.two_tone() {
+                let acc = part.paint.map(|k| k.accent).unwrap_or(pat.usual_accent());
+                mt.accent = [crate::raster::srgb_to_lin(acc[0]), crate::raster::srgb_to_lin(acc[1]), crate::raster::srgb_to_lin(acc[2])];
+                mt.pscale = part.paint.map(|k| k.scale).unwrap_or(1.0).max(0.1);
+            }
+        }
         let xf = move |u: V3| -> V3 {
             let mut l = v3(u.x * ps.x, u.y * ps.y, u.z * ps.z);
             if let Some(h) = &hinge {

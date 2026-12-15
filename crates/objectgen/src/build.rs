@@ -76,6 +76,25 @@ pub struct Swing {
     pub label: String,
     /// Hinge line from the block's own base centre (None = its edge).
     pub pivot: Option<[f32; 3]>,
+    /// Swings towards the block's front (+z) rather than its back.
+    pub outwards: bool,
+    /// Furthest it opens, in degrees.
+    pub max_deg: f32,
+}
+
+impl Swing {
+    pub fn new(side: i8, open_deg: f32, label: &str, pivot: Option<[f32; 3]>) -> Swing {
+        Swing { side, open_deg, label: label.into(), pivot, outwards: true, max_deg: 110.0 }
+    }
+}
+
+/// Wallpaper or a wall treatment painted on a block.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Paint {
+    pub paper: Paper,
+    pub color: [u8; 3],
+    pub accent: [u8; 3],
+    pub scale: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -94,6 +113,8 @@ pub struct Block {
     pub opacity: f32,
     /// How much it lights up by itself.
     pub glow: f32,
+    /// Wallpaper on it.
+    pub paint: Option<Paint>,
 }
 
 pub(crate) const TRIM: Finish = Finish { kind: FinishKind::Painted, color: [235, 230, 220] };
@@ -125,7 +146,7 @@ pub(crate) fn lighter(f: Finish, by: u8) -> Finish {
 }
 
 pub(crate) fn blk(tool: Tool, at: [f32; 3], size: [f32; 3]) -> Block {
-    Block { tool, at, size: size.map(|s| s.max(0.003)), rot: 0.0, finish: None, swing: None, opacity: 1.0, glow: 0.0 }
+    Block { tool, at, size: size.map(|s| s.max(0.003)), rot: 0.0, finish: None, swing: None, opacity: 1.0, glow: 0.0, paint: None }
 }
 
 /// Lowest and highest corner of a set of blocks (doors shut).
@@ -270,20 +291,7 @@ fn unit_blocks(u: &Unit) -> Vec<Block> {
     match u.base {
         Base::Box if u.is_shell() => shell(&mut v, u, body_h),
         Base::Box => v.push(blk(Tool::Box, [0.0; 3], [w, body_h, d])),
-        Base::Wall if u.style == Style::BookFlat => {
-            // Two flats hinged down the middle, standing half open.
-            let half = w * 0.5 / 38f32.to_radians().cos();
-            for s in [-1.0f32, 1.0] {
-                let mut b = blk(Tool::Box, [s * w * 0.25, 0.0, -half * 0.5 * 38f32.to_radians().sin()], [half, h, d]);
-                b.rot = s * 38.0;
-                v.push(b);
-                for y in [0.15, 0.5, 0.85] {
-                    let mut k = blk(Tool::Cylinder, [0.0, h * y, d * 0.5], [0.03, 0.14, 0.03]);
-                    k.finish = Some(IRON);
-                    v.push(k);
-                }
-            }
-        }
+        Base::Wall if u.hinged() != HingeEdge::None => v = hinged_flats(u),
         Base::Wall => wall(&mut v, w, h, d, 0.0, 0.0, &u.openings.iter().collect::<Vec<_>>(), u.dado),
         Base::Arch => {
             arch(&mut v, u);
@@ -299,7 +307,7 @@ fn unit_blocks(u: &Unit) -> Vec<Block> {
         Base::Stairs => {
             v.push(blk(Tool::Stairs(u.treads.clamp(1, 60) as u8), [0.0; 3], [w, h, d]));
             if u.rail {
-                v.extend(furniture::stair_rails(u));
+                v.extend(crate::rails::straight(u));
             }
         }
         Base::Ramp => v.push(blk(Tool::Ramp, [0.0; 3], [w, h, d])),
@@ -406,6 +414,53 @@ fn unit_blocks(u: &Unit) -> Vec<Block> {
         // A round tower's walls are thin, but its roof is as deep as it is wide.
         let round = u.base == Base::CurvedWall;
         roof(&mut v, w, if round { w } else { d }, h, r, if round { Base::Cylinder } else { u.base });
+    }
+    crate::dressing::dress(&mut v, u);
+    v
+}
+
+/// Flats hinged on an edge, down the middle (a book flat) or in a pair meeting in the middle.
+/// Shut, they stand in a straight line; open, they swing out to the audience (or in).
+fn hinged_flats(u: &Unit) -> Vec<Block> {
+    let (w, d, h) = (u.w, u.d, u.h);
+    let open = u.swing();
+    let mut v = Vec::new();
+    let outwards = !u.swing_in;
+    let leaf = |v: &mut Vec<Block>, a: f32, b: f32, side: i8, deg: f32, max: f32, label: &str| {
+        let mut k = blk(Tool::Box, [(a + b) * 0.5, 0.0, 0.0], [(b - a).max(0.02), h, d]);
+        k.swing = Some(Swing { outwards, max_deg: max, ..Swing::new(side, deg, label, None) });
+        v.push(k);
+    };
+    let hinges = |v: &mut Vec<Block>, x: f32| {
+        for y in [0.12, 0.5, 0.88] {
+            let mut k = blk(Tool::Cylinder, [x, h * y - 0.07, 0.0], [0.03, 0.14, 0.03]);
+            k.finish = Some(IRON);
+            v.push(k);
+        }
+    };
+    let half = w * 0.5;
+    match u.hinged() {
+        HingeEdge::Left => {
+            leaf(&mut v, -half, half, -1, open, 180.0, "Flat");
+            hinges(&mut v, -half);
+        }
+        HingeEdge::Right => {
+            leaf(&mut v, -half, half, 1, open, 180.0, "Flat");
+            hinges(&mut v, half);
+        }
+        HingeEdge::Pair => {
+            leaf(&mut v, -half, 0.0, -1, open, 180.0, "Left flat");
+            leaf(&mut v, 0.0, half, 1, open, 180.0, "Right flat");
+            hinges(&mut v, -half);
+            hinges(&mut v, half);
+        }
+        HingeEdge::Centre | HingeEdge::None => {
+            // Each leaf turns half the fold.
+            let k = (open * 0.5).min(90.0);
+            leaf(&mut v, -half, 0.0, 1, k, 90.0, "Left leaf");
+            leaf(&mut v, 0.0, half, -1, k, 90.0, "Right leaf");
+            hinges(&mut v, 0.0);
+        }
     }
     v
 }
@@ -657,20 +712,58 @@ pub(crate) fn infill(o: &Opening, w: f32, y0: f32, y1: f32, t: f32) -> Vec<Block
             let leaf_h = (clear - head - y0 - 0.01).max(0.05);
             let lt = 0.04f32.min(t.max(0.02));
             let n = if o.double { 2 } else { 1 };
-            let lw = (inner_w / n as f32 - 0.006).max(0.02);
+            let (open_l, open_r) = o.leaf_open();
+            let split = if n == 2 { o.split } else { 1.0 };
             for k in 0..n {
                 let side: i8 = if k == 0 { -1 } else { 1 };
                 let s = side as f32;
-                let lu = if n == 1 { 0.0 } else { s * inner_w * 0.25 };
+                // Leaf k runs from a to b across the opening.
+                let (a, b) = if k == 0 { (-inner_w * 0.5, -inner_w * 0.5 + inner_w * split) } else { (-inner_w * 0.5 + inner_w * split, inner_w * 0.5) };
+                let lw = (b - a - 0.006).max(0.02);
+                let lu = (a + b) * 0.5;
                 let label = if n == 1 { "Door" } else if k == 0 { "Left door" } else { "Right door" };
+                let open = if k == 0 { open_l } else { open_r };
+                let swing = |pivot| Swing { outwards: !o.inward, ..Swing::new(side, open, label, pivot) };
                 let mut leaf = boxed(lu, y0 + 0.005, 0.0, [lw, leaf_h, lt], o.finish.unwrap_or(DOOR));
-                leaf.swing = Some(Swing { side, open_deg: o.open_deg, label: label.into(), pivot: None });
+                leaf.swing = Some(swing(None));
                 v.push(leaf);
                 // The handle swings with the leaf.
                 let du = -s * (lw * 0.5 - 0.07f32.min(lw * 0.2));
                 let mut handle = boxed(lu + du, y0 + (leaf_h * 0.5).min(1.0), 0.0, [0.03, 0.1f32.min(leaf_h * 0.1), lt + 0.08], BRASS);
-                handle.swing = Some(Swing { side, open_deg: o.open_deg, label: label.into(), pivot: Some([s * lw * 0.5 - du, 0.0, 0.0]) });
+                handle.swing = Some(swing(Some([s * lw * 0.5 - du, 0.0, 0.0])));
                 v.push(handle);
+            }
+        }
+        OpeningKind::FlatDoors => {
+            // Two flats as thick as the wall, hinged on the jambs, meeting in the middle with
+            // nothing between them.
+            let leaf_h = (clear - y0).max(0.05);
+            let (open_l, open_r) = o.leaf_open();
+            let face = o.finish.unwrap_or(Finish { kind: FinishKind::Painted, color: [198, 188, 164] });
+            let meet = -w * 0.5 + w * o.split;
+            for (k, (a, b)) in [(-w * 0.5, meet), (meet, w * 0.5)].into_iter().enumerate() {
+                let side: i8 = if k == 0 { -1 } else { 1 };
+                let s = side as f32;
+                let lw = (b - a).max(0.02);
+                let lu = (a + b) * 0.5;
+                let label = if k == 0 { "Left flat" } else { "Right flat" };
+                let open = if k == 0 { open_l } else { open_r };
+                let swing = |pivot| Swing { outwards: !o.inward, max_deg: 180.0, ..Swing::new(side, open, label, pivot) };
+                let mut leaf = boxed(lu, y0, 0.0, [lw, leaf_h, t], face);
+                leaf.finish = o.finish;
+                leaf.swing = Some(swing(None));
+                v.push(leaf);
+                // Meeting stiles: a batten down each inside edge, on the face that shows.
+                let fz = if o.inward { -1.0 } else { 1.0 };
+                let stile = 0.05f32.min(lw * 0.2);
+                let su = lu - s * (lw - stile) * 0.5;
+                let mut st = boxed(su, y0, fz * (t * 0.5 + 0.006), [stile, leaf_h, 0.012], darker(face, 30));
+                st.swing = Some(swing(Some([s * lw * 0.5 + (lu - su), 0.0, -fz * (t * 0.5 + 0.006)])));
+                v.push(st);
+                // Hinges on the jamb side.
+                for y in [0.12, 0.5, 0.88] {
+                    v.push(boxed(lu + s * lw * 0.5, y0 + leaf_h * y - 0.07, fz * t * 0.5, [0.03, 0.14, 0.03], IRON));
+                }
             }
         }
         OpeningKind::Window => {

@@ -254,7 +254,7 @@ pub(crate) fn cabinet(u: &Unit) -> Vec<Block> {
         let x = s * w * 0.25;
         let z = d * 0.5 - t * 0.5;
         let label = if s < 0.0 { "Left door" } else { "Right door" };
-        let swing = |pivot| Some(Swing { side: s as i8, open_deg: 0.0, label: label.into(), pivot });
+        let swing = |pivot| Some(Swing::new(s as i8, 0.0, label, pivot));
         let mut door = with(bx(x, base + 0.02, z, lw, h - base - 0.07, t), lighter(u.finish, 12));
         door.swing = swing(None);
         v.push(door);
@@ -286,7 +286,7 @@ pub(crate) fn chest(u: &Unit) -> Vec<Block> {
     }
     // The lid lifts about its back edge.
     let mut lid = with(blk(Tool::Bevel(0.94, 0.6), [0.0, body, 0.0], [w, h - body, d]), lighter(u.finish, 10));
-    lid.swing = Some(Swing { side: 0, open_deg: 0.0, label: "Lid".into(), pivot: None });
+    lid.swing = Some(Swing::new(0, 0.0, "Lid", None));
     v.push(lid);
     let mut lock = with(bx(0.0, body - 0.1, d * 0.5 + 0.01, 0.1, 0.12, 0.03), BRASS);
     lock.swing = None;

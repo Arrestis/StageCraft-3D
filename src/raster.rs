@@ -27,6 +27,9 @@ pub struct Mat {
     pub pat: u8,
     pub org: V3,
     pub ang: f32,
+    /// Two-colour patterns: the second colour (linear) and the pattern's size.
+    pub accent: [f32; 3],
+    pub pscale: f32,
 }
 
 /// Which of a 4 x 4 patch of dots a see-through surface covers.
@@ -104,6 +107,114 @@ pub fn pattern(pat: u8, u: f32, v: f32) -> f32 {
             if (0.35..0.5).contains(&r) || r < 0.12 { 0.74 } else { 1.0 }
         }
         _ => 1.0,
+    }
+}
+
+/// The first two-colour pattern (`model::TexturePattern::DamaskPaper`).
+pub const PAPER_FIRST: u8 = 8;
+
+/// A two-colour wallpaper at (u, v) metres across a wall (v up from its foot): how much of the
+/// accent colour shows (0..1), and a shading factor.
+pub fn paper(pat: u8, u: f32, v: f32) -> (f32, f32) {
+    let hash = |a: f32, b: f32| ((a * 12.9898 + b * 78.233).sin() * 43758.547).fract().abs();
+    let smooth = |a: f32, b: f32| {
+        // Value noise, for plaster and age.
+        let (ix, iy) = (a.floor(), b.floor());
+        let (fx, fy) = (a - ix, b - iy);
+        let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
+        let l = |x: f32, y: f32| hash(ix + x, iy + y);
+        let top = l(0.0, 0.0) + (l(1.0, 0.0) - l(0.0, 0.0)) * sx;
+        let bot = l(0.0, 1.0) + (l(1.0, 1.0) - l(0.0, 1.0)) * sx;
+        top + (bot - top) * sy
+    };
+    let damask = |u: f32, v: f32| {
+        // A medallion of curls in a half-drop repeat.
+        let (rw, rh) = (0.42, 0.56);
+        let row = (v / rh).floor();
+        let x = ((u / rw + if row.rem_euclid(2.0) < 1.0 { 0.0 } else { 0.5 }).rem_euclid(1.0) - 0.5) * 2.0;
+        let y = ((v / rh).rem_euclid(1.0) - 0.5) * 2.0;
+        let ax = x.abs();
+        let body = (ax * 1.4).powi(2) + (y * 1.05).powi(2);
+        let curl = ((ax * 7.0 + y * 3.0).sin() * (y * 6.0).cos()).abs();
+        let lobe = ((ax - 0.55).powi(2) + (y + 0.35).powi(2)).sqrt();
+        if (body < 0.75 && (body > 0.55 || curl > 0.72 || body < 0.08)) || (lobe < 0.18 && lobe > 0.09) { 1.0 } else { 0.0 }
+    };
+    match pat {
+        8 => (damask(u, v), 1.0),
+        9 => {
+            // Floral: clusters of small round flowers with leaves, scattered on a pale ground.
+            let (cw, ch) = (0.26, 0.3);
+            let (gx, gy) = ((u / cw).floor(), (v / ch).floor());
+            let h = hash(gx, gy);
+            let (ox, oy) = (0.3 + 0.4 * h, 0.3 + 0.4 * (h * 7.31).fract());
+            let (dx, dy) = ((u / cw - gx - ox) * cw, (v / ch - gy - oy) * ch);
+            let r = (dx * dx + dy * dy).sqrt();
+            let petals = (dy.atan2(dx) * 5.0).cos() * 0.012 + 0.04;
+            let leaf = ((dx - 0.05).powi(2) * 900.0 + (dy + 0.03).powi(2) * 2500.0) < 1.0;
+            if r < petals {
+                (if r < 0.012 { 0.35 } else { 1.0 }, 1.0)
+            } else if leaf {
+                (0.55, 0.62)
+            } else {
+                (0.0, 1.0)
+            }
+        }
+        10 => {
+            // Regency stripes: broad, narrow, broad.
+            let x = (u / 0.3).rem_euclid(1.0);
+            (if x < 0.32 || (0.44..0.5).contains(&x) { 1.0 } else { 0.0 }, 1.0)
+        }
+        11 => {
+            // Brick veneer: the accent is the mortar.
+            let row = (v / 0.085).floor();
+            let x = u / 0.24 + if row.rem_euclid(2.0) < 1.0 { 0.0 } else { 0.5 };
+            let (fx, fy) = (x.rem_euclid(1.0) * 0.24, v.rem_euclid(0.085));
+            if fx < 0.012 || fy < 0.012 {
+                (1.0, 1.0)
+            } else {
+                (0.0, 1.0 - 0.22 * hash(x.floor(), row))
+            }
+        }
+        12 => {
+            // Wainscoting: raised timber panels to dado height, paper above; the accent is wood.
+            let dado = 0.95;
+            if v > dado + 0.07 {
+                (0.0, 1.0)
+            } else if v > dado {
+                (1.0, 0.82)
+            } else if v < 0.14 {
+                (1.0, 0.7)
+            } else {
+                let pw = 0.6;
+                let fx = u.rem_euclid(pw);
+                let edge = fx < 0.06 || fx > pw - 0.02 || v < 0.2 || v > dado - 0.06;
+                let bevel = fx < 0.09 || fx > pw - 0.05 || v < 0.23 || v > dado - 0.09;
+                (1.0, if edge { 0.72 } else if bevel { 0.88 } else { 1.0 })
+            }
+        }
+        13 => {
+            // Plaster: soft, uneven trowelling.
+            let n = smooth(u * 3.0, v * 3.0) * 0.6 + smooth(u * 11.0, v * 11.0) * 0.4;
+            (n * 0.8, 1.0)
+        }
+        14 => {
+            // Peeling wallpaper: damask in the accent colour, torn away to bare plaster in
+            // patches, with dark edges where it lifts.
+            let n = smooth(u * 1.6, v * 1.6) * 0.65 + smooth(u * 6.0, v * 6.0) * 0.35;
+            let bare = n > 0.62 || (v < 0.5 && n > 0.5);
+            if bare {
+                (1.0, if n < 0.66 && n > 0.62 { 0.55 } else { 1.0 })
+            } else {
+                (damask(u, v) * 0.55, 0.92 - 0.25 * smooth(u * 4.0, v * 0.8) * (1.0 - v.min(2.4) / 2.4))
+            }
+        }
+        15 => {
+            // Scenic paint: a scumbled base with a spatter of the accent.
+            let n = smooth(u * 2.2, v * 2.2);
+            let dot = hash((u * 70.0).floor(), (v * 70.0).floor()) > 0.93;
+            (if dot { 0.85 } else { n * 0.45 }, 1.0)
+        }
+        _ => (0.0, 1.0),
     }
 }
 
@@ -204,6 +315,8 @@ impl Geo {
             pat: 0,
             org: V3::ZERO,
             ang: 0.0,
+            accent: [0.0; 3],
+            pscale: 1.0,
         });
         (self.mats.len() - 1) as u32
     }
@@ -339,6 +452,9 @@ pub struct Settings {
     pub outlines: bool,
     /// Haze in the air (0..1): beams show up more strongly.
     pub haze: f32,
+    /// Looking straight down: draw it like a drawn ground plan (paper, dark linework,
+    /// flat fills) rather than a lit photograph of the stage.
+    pub plan: bool,
 }
 
 pub struct Frame {
@@ -576,7 +692,8 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
         });
 
     // ---- Beam pass (additive, depth tested) ----
-    let have_beams = st.show_beams && !geo.beams.is_empty();
+    // Cones seen from straight above are big discs that bury a ground plan: no beams there.
+    let have_beams = st.show_beams && !st.plan && !geo.beams.is_empty();
     if have_beams {
         let mut btris = Vec::with_capacity(geo.beams.len());
         for (i, b) in geo.beams.iter().enumerate() {
@@ -648,7 +765,10 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
             let mut col;
             if ti == u32::MAX {
                 let t = y as f32 / hf;
-                col = if st.work_mode {
+                col = if st.plan {
+                    // Paper at the drawing board, a shade darker towards the bottom.
+                    [0.70 - 0.05 * t, 0.685 - 0.05 * t, 0.64 - 0.045 * t]
+                } else if st.work_mode {
                     [0.035 + 0.03 * (1.0 - t), 0.04 + 0.035 * (1.0 - t), 0.055 + 0.05 * (1.0 - t)]
                 } else {
                     [0.004, 0.004, 0.008]
@@ -666,9 +786,17 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
                 if m.pat > 0 {
                     let (q, n) = ((p - m.org).rot_y(-m.ang), nrm.rot_y(-m.ang));
                     let (u, v) = if n.y.abs() > 0.8 { (q.x, q.z) } else if n.x.abs() > n.z.abs() { (q.z, q.y) } else { (q.x, q.y) };
-                    let k = pattern(m.pat, u, v);
-                    for c in alb.iter_mut() {
-                        *c *= k;
+                    if m.pat >= PAPER_FIRST {
+                        // Wallpaper: a mix of the two colours, with a little shading.
+                        let (k, shade) = paper(m.pat, u / m.pscale, v / m.pscale);
+                        for i in 0..3 {
+                            alb[i] = (alb[i] * (1.0 - k) + m.accent[i] * k) * shade;
+                        }
+                    } else {
+                        let k = pattern(m.pat, u, v);
+                        for c in alb.iter_mut() {
+                            *c *= k;
+                        }
                     }
                 }
                 if st.grid && (m.flags & F_DECK_GRID) != 0 && nrm.y > 0.5 {
@@ -696,12 +824,24 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
                         tint = [1.0, 0.75, 0.25];
                     }
                     if line > 0.0 {
+                        // On paper the grid is pencil-dark; in the 3D views it is bright.
+                        let (ink, line) = if st.plan { (0.04, (line * 1.3).min(0.9)) } else { (0.5, line) };
                         for k in 0..3 {
-                            alb[k] = alb[k] * (1.0 - line) + 0.5 * tint[k] * line;
+                            alb[k] = alb[k] * (1.0 - line) + ink * tint[k] * line;
                         }
                     }
                 }
-                if st.work_mode {
+                if st.plan {
+                    // A drawn ground plan: flat, pale fills in each object's own colour, so
+                    // furniture and scenery read as shapes on paper, not as a lit photo.
+                    let paper = [0.62, 0.605, 0.565];
+                    let k = (0.68 + 0.14 * nrm.y.max(0.0)).min(0.9);
+                    col = [
+                        alb[0] * k + paper[0] * (1.0 - k),
+                        alb[1] * k + paper[1] * (1.0 - k),
+                        alb[2] * k + paper[2] * (1.0 - k),
+                    ];
+                } else if st.work_mode {
                     let diff = 0.42 + 0.14 * nrm.y + 0.5 * nrm.dot(key).max(0.0) + 0.1 * nrm.dot(vdir).max(0.0);
                     let hv = (key + vdir).norm();
                     let sp = m.spec * nrm.dot(hv).max(0.0).powf(28.0) * 0.6;
@@ -784,7 +924,13 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
                         }
                     }
                     if edge {
-                        let f = if st.work_mode { 0.45 } else { 0.7 };
+                        let f = if st.plan {
+                            0.30
+                        } else if st.work_mode {
+                            0.45
+                        } else {
+                            0.7
+                        };
                         for c in col.iter_mut() {
                             *c *= f;
                         }
@@ -797,7 +943,7 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
                 col[1] += a[1];
                 col[2] += a[2];
             }
-            if !st.work_mode {
+            if !st.work_mode && !st.plan {
                 for c in col.iter_mut() {
                     *c = 1.0 - (-*c * 1.1).exp();
                 }

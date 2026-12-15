@@ -70,11 +70,28 @@ pub fn part(b: &gen::Block) -> Part {
         rot: b.rot,
         color: b.finish.map(|f| f.color),
         material: b.finish.map(|f| material(f.kind)),
-        hinge: b.swing.as_ref().map(|s| Hinge { side: s.side, open_deg: s.open_deg, outwards: true, max_deg: 110.0, label: s.label.clone(), pivot: s.pivot, slide: 0.0 }),
+        hinge: b.swing.as_ref().map(|s| Hinge { side: s.side, open_deg: s.open_deg, outwards: s.outwards, max_deg: s.max_deg, label: s.label.clone(), pivot: s.pivot, slide: 0.0 }),
         opacity: b.opacity,
         glow: b.glow,
-        pattern: Default::default(),
+        pattern: b.paint.map(|p| paper_pattern(p.paper)).unwrap_or_default(),
         shine: None,
+        paint: b.paint.map(|p| PartPaint { accent: p.accent, scale: p.scale }),
+    }
+}
+
+/// The pattern a wallpaper is painted with.
+pub fn paper_pattern(p: gen::Paper) -> TexturePattern {
+    use gen::Paper as P;
+    match p {
+        P::None => TexturePattern::Plain,
+        P::Damask => TexturePattern::DamaskPaper,
+        P::Floral => TexturePattern::Floral,
+        P::Striped => TexturePattern::Striped,
+        P::Brick => TexturePattern::BrickVeneer,
+        P::Wainscot => TexturePattern::Wainscot,
+        P::Plaster => TexturePattern::Plaster,
+        P::Peeling => TexturePattern::Peeling,
+        P::Paint => TexturePattern::ScenicPaint,
     }
 }
 
@@ -388,6 +405,38 @@ mod tests {
     fn shown(p: &Project) -> Display {
         let s = &p.scenes[p.current].state;
         Display { batten_h: s.battens.iter().map(|b| b.height).collect(), batten_open: s.battens.iter().map(|b| b.open).collect(), revolve: s.revolve_angle, pit: s.pit_lift, lift: s.stage_lift }
+    }
+
+    #[test]
+    fn flat_doors_open_and_shut_on_stage_and_keep_their_wallpaper() {
+        let r = recipe("box 3m x 2m with 2 hinged flats in the front meeting in the middle that open outward, floral wallpaper inside and potted plants");
+        let it = item(&r);
+        let mut p = library::make_piece(&it, 1, [0.0; 3]);
+        assert!(library::has_moving_parts(&p));
+        assert!(!library::is_open(&p), "made shut");
+        library::toggle_open(&mut p);
+        assert!(library::is_open(&p));
+        let leaves: Vec<&Hinge> = p.parts.iter().filter_map(|q| q.hinge.as_ref()).filter(|h| h.label.ends_with("flat")).collect();
+        assert!(leaves.iter().all(|h| h.outwards && h.open_deg > 80.0 && h.max_deg >= 180.0));
+        library::toggle_open(&mut p);
+        assert!(!library::is_open(&p));
+        // The floral paper is a two-colour pattern with its accent.
+        let paper: Vec<&Part> = p.parts.iter().filter(|q| q.pattern == TexturePattern::Floral).collect();
+        assert!(!paper.is_empty() && paper.iter().all(|q| q.paint.is_some()));
+        // It survives saving.
+        let back: Piece = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(back.parts, p.parts);
+    }
+
+    #[test]
+    fn curved_stairs_rebuild_from_the_recipe_with_their_settings() {
+        let mut r = recipe("curved stairs curving left 2m tall with banisters on the right");
+        r.units[0].riser = 0.16;
+        r.fit();
+        let it = item(&r);
+        assert_eq!(it.recipe.as_ref().unwrap().units[0].treads, 13);
+        assert!(it.recipe.as_ref().unwrap().units[0].turn_left);
+        assert!(!it.parts.is_empty());
     }
 
     #[test]

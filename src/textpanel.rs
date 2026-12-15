@@ -118,7 +118,7 @@ pub fn picture(it: &LibItem, yaw: f32, w: usize, h: usize) -> egui::ColorImage {
     let r = v3(p.size[0], p.size[1], p.size[2]).len().max(0.1) * 0.5;
     let target = v3(0.0, p.size[1] * 0.5, 0.0);
     let o = Orbit { target, yaw, pitch: 16.0, dist: r / (15f32.to_radians().sin()) * 1.06, fov: 30.0, ortho: false, ortho_h: 10.0 };
-    let st = raster::Settings { work_mode: true, grid: false, grid_step: 1.0, selected: 0, flagged: Vec::new(), house_lights: 1.0, show_beams: false, outlines: true, haze: 0.0 };
+    let st = raster::Settings { work_mode: true, grid: false, grid_step: 1.0, selected: 0, flagged: Vec::new(), house_lights: 1.0, show_beams: false, outlines: true, haze: 0.0, plan: false };
     let mut fb = raster::Frame::new();
     raster::render(&g, &o.cam(), &st, w, h, &mut fb);
     egui::ColorImage { size: [fb.w, fb.h], source_size: egui::vec2(fb.w as f32, fb.h as f32), pixels: fb.color }

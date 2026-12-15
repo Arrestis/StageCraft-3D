@@ -46,7 +46,7 @@ pub(super) fn swing_all(k: &mut V, w: f32, side: i8, label: &str) {
     for b in k.iter_mut() {
         // The hinge line, seen from the block itself.
         let (x, z) = turn(side as f32 * w * 0.5 - b.at[0], -b.at[2], -b.rot);
-        b.swing = Some(Swing { side, open_deg: 0.0, label: label.into(), pivot: Some([x, 0.0, z]) });
+        b.swing = Some(Swing::new(side, 0.0, label, Some([x, 0.0, z])));
     }
 }
 

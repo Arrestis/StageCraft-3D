@@ -70,7 +70,7 @@ impl App {
         let pr = shown.as_ref().unwrap_or(&self.project);
         let house = pr.scenes[pr.current.min(pr.scenes.len() - 1)].state.house_lights;
         let (geo, _) = scene::build(pr, &self.disp, &opts);
-        let settings = raster::Settings { work_mode: false, grid: false, grid_step: 1.0, selected: 0, flagged: Vec::new(), house_lights: house, show_beams: view.beams, outlines: false, haze: self.haze_level() };
+        let settings = raster::Settings { work_mode: false, grid: false, grid_step: 1.0, selected: 0, flagged: Vec::new(), house_lights: house, show_beams: view.beams, outlines: false, haze: self.haze_level(), plan: orbit.ortho };
         raster::render(&geo, &orbit.cam(), &settings, w, h, &mut view.fb);
         let img = egui::ColorImage { size: [view.fb.w, view.fb.h], source_size: Vec2::new(view.fb.w as f32, view.fb.h as f32), pixels: view.fb.color.clone() };
         match &mut view.tex {

@@ -2,7 +2,7 @@
 
 # Stagecraft 3D – User & Operator Manual
 
-Version 0.13.0 · by Doug Rumble · also as a [PDF](Stagecraft-3D-Manual.pdf) and inside the app (F1).
+Version 0.14.0 · by Doug Rumble · also as a [PDF](Stagecraft-3D-Manual.pdf) and inside the app (F1).
 
 
 ## Welcome
@@ -11,7 +11,7 @@ Stagecraft 3D helps you plan a show and then run it. You pick a real theatre, pu
 
 Everything happens on your own computer. Sound files play straight from your disk through the computer's own sound output: no internet, no network and no other sound software are needed. You can use Stagecraft backstage, in a hall with no Wi-Fi, or on a laptop on the stage manager's desk.
 
-This is the User & Operator Manual for version 0.13.0. It is written for directors, stage managers, operators and technicians. You don't need to know anything about computers, 3D design or show-control software. The same manual is built into the program: press F1, or File › User & Operator Manual.
+This is the User & Operator Manual for version 0.14.0. It is written for directors, stage managers, operators and technicians. You don't need to know anything about computers, 3D design or show-control software. The same manual is built into the program: press F1, or File › User & Operator Manual.
 
 
 ### What you can do
@@ -230,9 +230,80 @@ Every selected piece has handles in the 3D view. The Handles button in the top b
 Ctrl+Z undoes the last change to the set, and Ctrl+Y (or Ctrl+Shift+Z) puts it back. There are buttons next to the File menu. Undo covers pieces, scenes, rigging, lights, the theatre and your library. It never changes your cues, and it is off in Show Mode.
 
 
+## Curved stairs, hinged flats and set dressing
+
+
+### Curved stairs that turn left or right
+
+Say which way the stairs turn as you climb them: curved stairs curving left (anticlockwise, seen from above) or curving right (clockwise). Left-hand stairs, right-hand stairs, turning left and anticlockwise work too. Straight stairs that are told to curve become curved stairs.
+
+- curved stairs curving right 3m tall with banisters on both sides
+- left-hand stairs 2m tall step height 17cm tread depth 30cm
+
+![Curved stairs curving right, with turned banisters and newel posts on both sides](manual/images/curved-stairs.png)
+
+In the recipe (in the Text to Object window, or in the Inspector for stairs already on stage):
+
+- Turns: ⟲ left or ⟳ right.
+- How far round: the sweep, from 30° to 360°. Past 300° the treads stand on posts instead of being solid down to the floor, so the stair can pass over its own start.
+- Inner radius: the open middle. The outside radius is the inner radius plus the width.
+- Step height (riser): the number of steps follows the total height. Tick keep the step height and then changing the number of steps changes the height instead, so every step stays the same.
+- Step length (tread depth): measured along the middle of the flight. On curved stairs a longer tread makes the curve wider; on straight stairs it makes the flight deeper.
+- Steps: how many. Usual sizes are 18 cm risers and 28 cm treads.
+
+
+### Banisters and railings
+
+Ask for banisters (or a balustrade) for turned timber balusters with newel posts, a railing or handrail for a timber rail on slim iron balusters, or pipe rails (stage pipe) for steel backstage stairs. Say on both sides, on the left or on the right; left and right are as you walk up. On stairs turning right, the right-hand railing is on the inside of the curve.
+
+In the recipe, tick railings / banisters, then choose the side, the style (Traditional turned, Modern rail or Stage pipe), the railing height (usually 90 cm), the baluster spacing (usually 12 cm; pipe rails have posts about a metre apart) and newel posts at the bottom and top.
+
+
+### Hinged flats that open and close
+
+- A hinged flat swings on one edge like a door: a hinged flat 1.2m x 2.4m hinged on the left opening outward.
+- A book flat is two flats hinged down the middle: hinged book flat 2.4m wide 3m tall. At 0° it stands flat in a line; opening it folds the two leaves towards each other, half each.
+- Bi-parting flats (double flat doors, French flats) are two flats hinged on their outside edges that meet in the middle.
+
+In the recipe, Hinged chooses the edge (left edge, right edge, centre fold, or both edges meeting in the middle), the open angle (0° shut to 180° all the way round) and whether they swing outward (towards the audience) or inward.
+
+
+### Two flats on a box, meeting in the middle
+
+Put a pair of hinged flats on any side of a box: box 3m x 2m with 2 hinged flats in the front meeting in the middle that open outward. They fill that side, hang on the box's corners (the jambs) and meet exactly in the middle, with nothing between them and no overlap; a batten down each inside edge makes the meeting stiles. In the recipe the opening is called Double flat doors, and you can add one to any side with + Double flat doors. Its settings:
+
+- the left leaf's share of the width (50% = two equal leaves; anything from 10% to 90%),
+- Open both / Close both, one angle for both leaves, or open each leaf on its own with its own angle,
+- swings outward or inward,
+- the flats' finish.
+
+Double doors in a wall have the same leaf settings.
+
+![A box with two flats meeting in the middle, swung open outward, floral wallpaper inside and a potted plant](manual/images/flat-doors.png)
+
+
+### Opening and closing them on stage
+
+Select a piece with doors or hinged flats and press 🚪 Open doors / flats (or Close) at the top right of the 3D view, or the same button in the Inspector, or press O. The leaves swing round smoothly rather than jumping. Under Doors & moving parts in the Inspector each leaf has its own Open / Shut button and an angle slider. Each scene keeps its own angles, so going from one scene to the next swings the flats to where that scene has them, which makes a scene change easy to preview.
+
+
+### Set dressing: wallpaper and plants
+
+Flats, boxes and stairs have a 🌿 Set dressing section in the recipe.
+
+- Wallpaper: Victorian damask, Floral vintage, Striped parlour, Brick veneer, Wood wainscoting, Plaster, Peeling aged wallpaper or Solid scenic paint, each with a main and an accent colour and a pattern size. Choose which side it goes on: usual (inside a box, the front of a flat), inside, outside or both. The paper on a hinged flat swings with it.
+- Plants: potted plants either side of the way in (or of the whole piece), ferns and shrubs along the foot, ivy draped along the top edge and climbing one end, and window boxes under each window.
+
+In words: floral wallpaper inside, striped wallpaper, damask wallpaper, brick veneer, peeling wallpaper, wainscoting, with plants, potted plants, climbing ivy, hanging vines, window boxes, ferns, dressed (wallpaper and potted plants together). Plants named with a flat, box or stairs become its dressing; say where (with a potted plant on the left) to make one a separate part instead.
+
+Any part's pattern can also be changed by hand in Build Custom Piece, where the new wallpapers are in the pattern list.
+
+Everything made this way goes into your library under Generated with its hinges, open angles, railings and dressing, and is placed in the current scene ready to open and close.
+
+
 ## Build Keywords reference
 
-Every word Text to Object understands, in ten groups. The same list is in the program: press Build Keywords in the Pieces tab, click a word to add it, or press the arrow beside it to try an example. Words in the same row mean the same thing. You can make most words plural, and join any of them with the sizes, directions and materials at the end.
+Every word Text to Object understands, in groups. The same list is in the program: press Build Keywords in the Pieces tab, click a word to add it, or press the arrow beside it to try an example. Words in the same row mean the same thing. You can make most words plural, and join any of them with the sizes, directions and materials at the end.
 
 ![The Build Keywords guide next to the Text to Object window](manual/images/build-keywords.png)
 
@@ -248,8 +319,10 @@ Straight walls, scenic flats and whole buildings.
 | block, rehearsal block | A plain block | a block |
 | wall, partition | A straight wall | a wall 4m x 3m |
 | flat, hard flat, hollywood flat, broadway flat, panel | A scenic flat | a flat 1.2m x 2.4m |
+| bi parting flats, biparting flats, bi parting flat, double flat doors, double flats, french flats, swinging flats, flat doors, reveal shutters | Two flats hinged at the sides that meet in the middle like doors | bi-parting flats 2.4m wide 2.4m tall opening outward |
 | soft flat, french flat | A canvas-covered flat | a soft flat |
-| book flat, two fold, hinged flat, twofold | Two flats hinged down the middle, standing on their own | a book flat |
+| book flat, hinged book flat, two fold, twofold | Two flats hinged down the middle that fold open and shut | hinged book flat 2.4m wide 3m tall with wainscoting and climbing ivy |
+| hinged flat, opening flat, swinging flat, swing flat | A flat hinged on one edge that opens like a door | a hinged flat 1.2m x 2.4m hinged on the left opening outward |
 | facade, house front, building front | The front of a building, with a door and windows | a facade |
 | room, box set, enclosure | Three walls, open to the audience | a room 5m x 4m x 3m |
 | house | A building with a door and a roof | a house |
@@ -608,6 +681,31 @@ Cut openings into a box or a wall, and put a roof on it.
 | bevel | A sloping edge round the top | a box 1m x 1m x 1m with a 10cm bevel |
 
 
+### Stairs, Hinged Flats & Set Dressing
+
+Turn curved stairs left or right, size the steps, add banisters; hinge flats so they open and shut; dress them with wallpaper and plants.
+
+| Words | What it does | Example |
+| --- | --- | --- |
+| curving left, curving right, left-hand stairs, right-hand stairs, anticlockwise, clockwise, turning left | Which way curved stairs turn as you climb them | curved stairs curving left 2m tall |
+| step height, riser height | How high each step is; the number of steps follows the height | stairs 1m wide 1.08m high step height 18cm |
+| step length, tread depth | How deep each step is (curved stairs: along the middle of the flight) | curved stairs 2m high tread depth 30cm |
+| banister, banisters, balustrade, turned balusters | Turned timber balusters with newel posts | stairs 1m wide 1.2m high with banisters |
+| railing, handrail, modern rail | A timber handrail on slim iron balusters | stairs 1m wide 1.2m high with a modern rail |
+| pipe rail, stage pipe, pipe railings | Steel pipe rails, for backstage and escape stairs | stairs 1m wide 1.8m high with pipe rails |
+| on both sides, on the left, on the right, both railings | Which side the railings go on, as you climb | curved stairs curving right 3m tall with banisters on both sides |
+| hinged on the left, hinged on the right | The edge a hinged flat swings on | a hinged flat 1.2m x 2.4m hinged on the left |
+| two flats meeting in the middle, 2 hinged flats, double flat doors, french flats | On a box: two flats hinged on the corners that meet in the middle like doors | box 3m x 2m with 2 hinged flats in the front meeting in the middle |
+| open outward, outward opening, open inward | Which way doors and flats swing | bi-parting flats 2.4m wide 2.4m tall opening outward |
+| wallpaper, damask, floral, striped, brick veneer, peeling, scenic paint | Wallpaper or a wall treatment on a flat or a box | a wall 3m x 2.4m with striped wallpaper |
+| inside, outside | Which side the wallpaper goes on (boxes: inside; flats: front) | a room 4m x 3m x 2.6m with damask wallpaper inside |
+| with plants, potted plants | Potted plants either side of the way in | a wall 3m x 2.4m with a door and potted plants |
+| climbing ivy, hanging vines, ivy | Ivy draped along the top and climbing up one end | a flat 2.4m x 3m with climbing ivy |
+| window box, window boxes | Flowers in a box under each window | a wall 3m x 2.6m with two windows and window boxes |
+| ferns, shrubs | Ferns along the foot | a wall 3m x 2.4m with ferns |
+| dressed, set dressed | Wallpaper and potted plants in one word | a dressed box 2m x 2m x 2.4m with a door |
+
+
 ### Furniture & Props
 
 Things to sit on, eat at and hide in.
@@ -717,6 +815,9 @@ What it's made of. Put these before what they describe: a red door, brick walls.
 - forest backdrop 9m wide 5m tall
 - spiral stairs 2m diameter 3m high
 - a stone gothic arch 2m wide and 3m tall with ivy
+- curved stairs curving right 3m tall with banisters on both sides
+- box 3m x 2m with 2 hinged flats in the front meeting in the middle that open outward, floral wallpaper inside and potted plants
+- hinged book flat 2.4m wide 3m tall with wainscoting and climbing ivy
 
 
 ## Lights and rigging
@@ -1081,6 +1182,8 @@ The Override Controls in the sidebar switch whole kinds of input or output off a
 - File › Save project saves everything – the venue, the set, the scenes, the lights, the cue lists, the cue carts and the venue's connections – in one .stagecraft file.
 - Sounds can be kept inside the project file (tick Keep the sound inside the project file), or kept next to it.
 - File › Export PNG saves a picture of the 3D view.
+- File › Export building plans for set pieces saves a printable A3 PDF for the set in this scene: a contents sheet, then one sheet per set piece with its plan, front elevation and side elevation drawn to a standard scale (third-angle projection), the overall sizes, a 3D view and a parts / cut list. Identical pieces share one sheet with the quantity to make. Walls, flats and decks also get suggested framing (70×35 timber stiles, rails and toggles at 900 mm or less, drawn dashed on the front elevation) and the plywood sheets to skin them. Sizes are in millimetres, or feet and inches when ft is switched on.
+- To draw just one piece, select it and press Building plan (PDF) in the Inspector.
 - Projects from older versions open as normal; their cues become cue lists and their connections a matching connection mode.
 
 
@@ -1153,7 +1256,7 @@ RELEASING.md has the full step-by-step guide.
 
 ### Every earlier version
 
-No version is ever deleted. Each has a git tag (v0.4.0 … v0.13.0), its Windows and Linux files in releases/v<version>, and its GitHub release with every download. To see them, or rebuild one in a separate folder without touching your copy:
+No version is ever deleted. Each has a git tag (v0.4.0 … v0.14.0), its Windows and Linux files in releases/v<version>, and its GitHub release with every download. To see them, or rebuild one in a separate folder without touching your copy:
 
 - powershell -ExecutionPolicy Bypass -File scripts\\previous-builds.ps1 list (or inspect v0.9.0, or rebuild v0.9.0)
 - scripts/previous-builds.sh list | inspect <tag> | rebuild <tag> on macOS / Linux

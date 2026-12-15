@@ -212,7 +212,8 @@ fn word(t: &Toks, i: usize, w: &str, unit: f32, v: &mut Vec<It>) -> usize {
                 _ => {}
             }
         } else if let Some(m) = t.size(k, unit) {
-            if t.label_after(k + 1).is_none() {
+            // Step sizes are said label first: "riser height 0.18m tread depth 0.28m".
+            if t.label_after(k + 1).is_none() || matches!(d, Dim::Riser | Dim::Tread) {
                 v.push(It::Dim(d, m));
                 return k + 1;
             }

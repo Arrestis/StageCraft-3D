@@ -179,7 +179,9 @@ pub fn read(text: &str, unit: f32, s: &StageObject) -> Option<Reading> {
         return order(text, unit, s);
     }
     let body = has(&w, BODIES);
-    let compound = has(&w, &["porch", "veranda", "verandah", "wheels", "wheel", "casters", "castors", "caster", "castor", "drawer", "drawers"]) || (has(&w, &["hinged"]) && has(&w, &["flat", "flats", "wall", "walls", "side", "sides", "panel", "panels"])) || has(&w, &["chandelier", "sconce"]);
+    // "two hinged flats meeting in the middle that open outward": Text to Object's flat doors.
+    let doors_of_flats = has(&w, &["meeting", "meet", "middle", "outward", "outwards", "inward", "inwards", "biparting", "parting"]);
+    let compound = has(&w, &["porch", "veranda", "verandah", "wheels", "wheel", "casters", "castors", "caster", "castor", "drawer", "drawers"]) || (has(&w, &["hinged"]) && has(&w, &["flat", "flats", "wall", "walls", "side", "sides", "panel", "panels"]) && !doors_of_flats) || has(&w, &["chandelier", "sconce"]);
     if !(body && compound) {
         return None;
     }

@@ -65,6 +65,15 @@ Free and open-source software under the GNU GPL v3.
   its own tools, keeps it in the Object Library with a picture, and puts it on the stage. More
   than 120 kinds of walls, curves, backdrops, plants, stairs, arches and furniture. Every object has an editable recipe; a **Build
   Keywords** guide lists every word it understands. No internet, no AI service.
+- **Curved stairs, hinged flats and set dressing** – *"curved stairs curving right 3m tall with
+  banisters on both sides"*: stairs that turn left or right, with step height, tread depth and
+  railings (turned banisters, modern rail or stage pipe) on either or both sides. Hinged flats,
+  book flats and two flats on a box meeting in the middle like doors open and close with one
+  click, smoothly. Wallpapers (damask, floral, striped, brick veneer, wainscoting, plaster,
+  peeling, scenic paint) and plants (potted plants, ivy, ferns, window boxes) dress flats, boxes
+  and stairs.
+- **Building plans** – a printable A3 PDF for each set piece: plan, front and side to scale,
+  sizes, a cut list and suggested framing.
 - **Handles, undo and redo** – move, turn and push-pull the selected piece in the 3D view;
   Ctrl+Z / Ctrl+Y for every change to the set.
 - **Linked or separate sound and lighting** – one GO can play a sound and fade the lights (each

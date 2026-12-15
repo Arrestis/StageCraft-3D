@@ -144,10 +144,12 @@ pub enum OpeningKind {
     Curtain,
     /// A round window.
     Rose,
+    /// Two hinged flats filling the side, hinged on the jambs and meeting in the middle.
+    FlatDoors,
 }
 
 impl OpeningKind {
-    pub const ALL: [OpeningKind; 6] = [OpeningKind::Door, OpeningKind::Doorway, OpeningKind::Window, OpeningKind::Rose, OpeningKind::Cutout, OpeningKind::Curtain];
+    pub const ALL: [OpeningKind; 7] = [OpeningKind::Door, OpeningKind::FlatDoors, OpeningKind::Doorway, OpeningKind::Window, OpeningKind::Rose, OpeningKind::Cutout, OpeningKind::Curtain];
     pub fn label(self) -> &'static str {
         match self {
             OpeningKind::Door => "Door",
@@ -156,6 +158,7 @@ impl OpeningKind {
             OpeningKind::Cutout => "Opening",
             OpeningKind::Curtain => "Curtained doorway",
             OpeningKind::Rose => "Rose window",
+            OpeningKind::FlatDoors => "Double flat doors",
         }
     }
     /// Usual width, height and height off the floor.
@@ -166,6 +169,8 @@ impl OpeningKind {
             OpeningKind::Window => (0.8, 0.9, 1.0),
             OpeningKind::Cutout => (0.8, 0.8, 0.9),
             OpeningKind::Rose => (1.2, 1.2, 1.3),
+            // Made to fill the whole side when it is fitted.
+            OpeningKind::FlatDoors => (30.0, 30.0, 0.0),
         }
     }
 }
@@ -202,12 +207,35 @@ pub struct Opening {
     /// How deep the lining behind it goes, to make the wall look thick.
     #[serde(default)]
     pub reveal: f32,
+    /// Doors and flats swing in (towards the back of the wall) instead of out.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub inward: bool,
+    /// Double doors and flats: the left leaf's share of the width (0.5 = halves).
+    #[serde(default = "half", skip_serializing_if = "is_half")]
+    pub split: f32,
+    /// How far the right leaf stands open (None = as far as the left, `open_deg`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_right: Option<f32>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+fn half() -> f32 {
+    0.5
+}
+fn is_half(x: &f32) -> bool {
+    (*x - 0.5).abs() < 1e-6
 }
 
 impl Opening {
     pub fn new(kind: OpeningKind, face: Face) -> Opening {
         let (w, h, sill) = kind.default_size();
-        Opening { kind, face, w, h, x: 0.0, sill, arched: false, frame: matches!(kind, OpeningKind::Door | OpeningKind::Window), double: false, open_deg: 0.0, finish: None, shutters: false, reveal: 0.0 }
+        Opening { kind, face, w, h, x: 0.0, sill, arched: false, frame: matches!(kind, OpeningKind::Door | OpeningKind::Window), double: kind == OpeningKind::FlatDoors, open_deg: 0.0, finish: None, shutters: false, reveal: 0.0, inward: false, split: 0.5, open_right: None }
+    }
+    /// How far each leaf stands open: left, right.
+    pub fn leaf_open(&self) -> (f32, f32) {
+        (self.open_deg, self.open_right.unwrap_or(self.open_deg))
     }
     pub fn label(&self) -> String {
         if self.arched && self.kind == OpeningKind::Doorway {
@@ -312,6 +340,224 @@ impl Place {
     }
 }
 
+/// Which side of a flight has a railing, as you walk up it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RailSide {
+    #[default]
+    Both,
+    Left,
+    Right,
+}
+
+impl RailSide {
+    pub const ALL: [RailSide; 3] = [RailSide::Both, RailSide::Left, RailSide::Right];
+    pub fn label(self) -> &'static str {
+        match self {
+            RailSide::Both => "both sides",
+            RailSide::Left => "left side",
+            RailSide::Right => "right side",
+        }
+    }
+    /// Is there a railing on this side (-1 = left, 1 = right, as you climb)?
+    pub fn has(self, side: i8) -> bool {
+        match self {
+            RailSide::Both => true,
+            RailSide::Left => side < 0,
+            RailSide::Right => side > 0,
+        }
+    }
+}
+
+/// What a stair railing looks like.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RailStyle {
+    /// A timber handrail on slim iron balusters.
+    #[default]
+    Modern,
+    /// Turned timber balusters and square newel posts with caps: a period banister.
+    Turned,
+    /// Steel pipe, a top rail and a knee rail on posts: backstage and escape stairs.
+    Pipe,
+}
+
+impl RailStyle {
+    pub const ALL: [RailStyle; 3] = [RailStyle::Turned, RailStyle::Modern, RailStyle::Pipe];
+    pub fn label(self) -> &'static str {
+        match self {
+            RailStyle::Turned => "Traditional turned",
+            RailStyle::Modern => "Modern rail",
+            RailStyle::Pipe => "Stage pipe",
+        }
+    }
+}
+
+/// Where a flat is hinged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HingeEdge {
+    /// Not hinged: it stands still.
+    #[default]
+    None,
+    /// One flat, hinged on its left edge (seen from the front).
+    Left,
+    /// One flat, hinged on its right edge.
+    Right,
+    /// Two flats hinged together down the middle: a book flat.
+    Centre,
+    /// Two flats hinged on their outside edges, meeting in the middle like doors.
+    Pair,
+}
+
+impl HingeEdge {
+    pub const ALL: [HingeEdge; 5] = [HingeEdge::None, HingeEdge::Left, HingeEdge::Right, HingeEdge::Centre, HingeEdge::Pair];
+    pub fn label(self) -> &'static str {
+        match self {
+            HingeEdge::None => "not hinged",
+            HingeEdge::Left => "left edge",
+            HingeEdge::Right => "right edge",
+            HingeEdge::Centre => "centre fold (book flat)",
+            HingeEdge::Pair => "both edges, meeting in the middle",
+        }
+    }
+}
+
+/// A wallpaper or wall treatment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Paper {
+    #[default]
+    None,
+    Damask,
+    Floral,
+    Striped,
+    Brick,
+    Wainscot,
+    Plaster,
+    Peeling,
+    Paint,
+}
+
+impl Paper {
+    pub const ALL: [Paper; 9] = [Paper::None, Paper::Damask, Paper::Floral, Paper::Striped, Paper::Brick, Paper::Wainscot, Paper::Plaster, Paper::Peeling, Paper::Paint];
+    pub fn label(self) -> &'static str {
+        match self {
+            Paper::None => "none",
+            Paper::Damask => "Victorian damask",
+            Paper::Floral => "Floral vintage",
+            Paper::Striped => "Striped parlour",
+            Paper::Brick => "Brick veneer",
+            Paper::Wainscot => "Wood wainscoting",
+            Paper::Plaster => "Plaster",
+            Paper::Peeling => "Peeling aged wallpaper",
+            Paper::Paint => "Solid scenic paint",
+        }
+    }
+    /// Its usual main and accent colours.
+    pub fn colours(self) -> ([u8; 3], [u8; 3]) {
+        match self {
+            Paper::None | Paper::Paint => ([150, 130, 104], [118, 100, 80]),
+            Paper::Damask => ([122, 30, 42], [186, 140, 80]),
+            Paper::Floral => ([226, 214, 186], [176, 92, 104]),
+            Paper::Striped => ([214, 200, 160], [96, 116, 82]),
+            Paper::Brick => ([156, 78, 60], [204, 196, 182]),
+            Paper::Wainscot => ([206, 196, 170], [120, 80, 50]),
+            Paper::Plaster => ([224, 214, 194], [196, 184, 160]),
+            Paper::Peeling => ([150, 158, 120], [214, 204, 184]),
+        }
+    }
+}
+
+/// Which faces get the wallpaper.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaperSide {
+    /// Inside a box, on the front of a flat.
+    #[default]
+    Usual,
+    Inside,
+    Outside,
+    Both,
+}
+
+impl PaperSide {
+    pub const ALL: [PaperSide; 4] = [PaperSide::Usual, PaperSide::Inside, PaperSide::Outside, PaperSide::Both];
+    pub fn label(self) -> &'static str {
+        match self {
+            PaperSide::Usual => "usual (inside a box, front of a flat)",
+            PaperSide::Inside => "inside / back",
+            PaperSide::Outside => "outside / front",
+            PaperSide::Both => "both sides",
+        }
+    }
+    /// (inside, outside) for a box (`boxed`) or a flat.
+    pub fn faces(self, boxed: bool) -> (bool, bool) {
+        match self {
+            PaperSide::Usual => (boxed, !boxed),
+            PaperSide::Inside => (true, false),
+            PaperSide::Outside => (false, true),
+            PaperSide::Both => (true, true),
+        }
+    }
+}
+
+/// Set dressing on a flat, box or stairs: wallpaper and greenery.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Dressing {
+    #[serde(default)]
+    pub paper: Paper,
+    #[serde(default = "paper_main")]
+    pub color: [u8; 3],
+    #[serde(default = "paper_accent")]
+    pub accent: [u8; 3],
+    /// Size of the pattern (1 = usual).
+    #[serde(default = "usual")]
+    pub scale: f32,
+    #[serde(default)]
+    pub side: PaperSide,
+    /// Potted plants either side of the way in.
+    #[serde(default)]
+    pub potted: bool,
+    /// Window boxes under the windows.
+    #[serde(default)]
+    pub window_boxes: bool,
+    /// Ivy and hanging vines draped along the top edge.
+    #[serde(default)]
+    pub ivy: bool,
+    /// Ferns and shrubs along the foot.
+    #[serde(default)]
+    pub ferns: bool,
+}
+
+fn paper_main() -> [u8; 3] {
+    Paper::Damask.colours().0
+}
+fn paper_accent() -> [u8; 3] {
+    Paper::Damask.colours().1
+}
+
+impl Default for Dressing {
+    fn default() -> Self {
+        Dressing { paper: Paper::None, color: paper_main(), accent: paper_accent(), scale: 1.0, side: PaperSide::Usual, potted: false, window_boxes: false, ivy: false, ferns: false }
+    }
+}
+
+impl Dressing {
+    pub fn is_bare(&self) -> bool {
+        self.paper == Paper::None && !self.potted && !self.window_boxes && !self.ivy && !self.ferns
+    }
+    /// Change the wallpaper, with that paper's usual colours.
+    pub fn set_paper(&mut self, p: Paper) {
+        self.paper = p;
+        (self.color, self.accent) = p.colours();
+    }
+    /// Plants of any kind.
+    pub fn has_plants(&self) -> bool {
+        self.potted || self.window_boxes || self.ivy || self.ferns
+    }
+}
+
 /// One part of an object: a box, a wall, a flight of stairs…
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Unit {
@@ -379,6 +625,58 @@ pub struct Unit {
     /// Named architecture: which piece it is ("mansard roof").
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub feature: String,
+    /// Curved stairs: turn to the left (anticlockwise) as they climb, instead of to the right.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub turn_left: bool,
+    /// Stairs: the riser height asked for (0 = the height shared out between the treads).
+    /// The number of treads follows the height.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub riser: f32,
+    /// Stairs: the tread depth asked for, on the walking line (0 = from the size).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tread: f32,
+    /// Stairs: which sides have railings.
+    #[serde(default)]
+    pub rail_side: RailSide,
+    #[serde(default)]
+    pub rail_style: RailStyle,
+    /// Height of the handrail above the treads.
+    #[serde(default = "rail_usual")]
+    pub rail_h: f32,
+    /// Gap between balusters, centre to centre.
+    #[serde(default = "gap_usual")]
+    pub baluster_gap: f32,
+    /// Newel posts at the bottom and top.
+    #[serde(default = "yes")]
+    pub newels: bool,
+    /// Flats: where they are hinged.
+    #[serde(default)]
+    pub hinge: HingeEdge,
+    /// Flats: how far they stand open, degrees (below 0 = the usual for the kind).
+    #[serde(default = "usual_swing")]
+    pub swing_deg: f32,
+    /// Flats: swing in (to the back) instead of out (to the audience).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub swing_in: bool,
+    /// Wallpaper and plants.
+    #[serde(default, skip_serializing_if = "Dressing::is_bare")]
+    pub dressing: Dressing,
+}
+
+fn is_zero(x: &f32) -> bool {
+    *x == 0.0
+}
+fn rail_usual() -> f32 {
+    0.9
+}
+fn gap_usual() -> f32 {
+    0.12
+}
+fn yes() -> bool {
+    true
+}
+fn usual_swing() -> f32 {
+    -1.0
 }
 
 fn usual() -> f32 {
@@ -431,7 +729,56 @@ impl Unit {
             dado: false,
             seed: 0,
             feature: String::new(),
+            turn_left: false,
+            riser: 0.0,
+            tread: 0.0,
+            rail_side: RailSide::Both,
+            rail_style: RailStyle::Modern,
+            rail_h: 0.9,
+            baluster_gap: 0.12,
+            newels: true,
+            hinge: HingeEdge::None,
+            swing_deg: -1.0,
+            swing_in: false,
+            dressing: Dressing::default(),
         }
+    }
+    /// How far its flats stand open, degrees.
+    pub fn swing(&self) -> f32 {
+        if self.swing_deg >= 0.0 {
+            self.swing_deg
+        } else if self.hinge == HingeEdge::Centre {
+            76.0
+        } else {
+            0.0
+        }
+    }
+    /// The hinge it really has: a book flat folds down the middle.
+    pub fn hinged(&self) -> HingeEdge {
+        if self.hinge == HingeEdge::None && self.base == Base::Wall && self.style == Style::BookFlat {
+            HingeEdge::Centre
+        } else if self.base == Base::Wall {
+            self.hinge
+        } else {
+            HingeEdge::None
+        }
+    }
+    /// Riser height of its stairs.
+    pub fn riser_now(&self) -> f32 {
+        self.h / self.treads.max(1) as f32
+    }
+    /// Tread depth of its stairs, on the walking line (the middle of the width).
+    pub fn tread_now(&self) -> f32 {
+        let n = self.treads.max(1) as f32;
+        match self.base {
+            Base::CurvedStairs => (self.d - self.w * 0.5).max(0.05) * self.arc.max(1.0).to_radians() / n,
+            Base::SpiralStairs => self.w * 0.3 * self.arc.max(1.0).to_radians() / n,
+            _ => self.d / n,
+        }
+    }
+    /// Inside radius of curved stairs.
+    pub fn inner_radius(&self) -> f32 {
+        (self.d - self.w).max(0.0)
     }
     /// A thing from the lexicon at its usual size.
     pub fn of_term(term: usize) -> Unit {
@@ -589,9 +936,30 @@ impl Recipe {
             if u.base.is_round() && u.base != Base::Tree {
                 u.d = u.w;
             }
+            // Stairs built to a riser and tread size: the count follows the height, the
+            // depth (or the radius of a curve) follows the treads.
+            u.riser = if u.riser > 0.0 { ok(u.riser, 0.05, 0.4) } else { 0.0 };
+            u.tread = if u.tread > 0.0 { ok(u.tread, 0.1, 1.0) } else { 0.0 };
+            if matches!(u.base, Base::Stairs | Base::CurvedStairs | Base::SpiralStairs) {
+                if u.riser > 0.0 {
+                    u.treads = ((u.h / u.riser).round() as u32).clamp(1, 60);
+                }
+                if u.tread > 0.0 {
+                    let n = u.treads.max(1) as f32;
+                    match u.base {
+                        Base::Stairs => u.d = ok(n * u.tread, 0.1, MAX_SIZE),
+                        Base::CurvedStairs => u.d = ok(n * u.tread / u.arc.max(10.0).to_radians() + u.w * 0.5, 0.2, MAX_SIZE),
+                        _ => {}
+                    }
+                }
+            }
             if u.base == Base::CurvedStairs {
                 u.d = u.d.max(u.w + 0.3);
             }
+            u.rail_h = ok(u.rail_h, 0.5, 1.5);
+            u.baluster_gap = ok(u.baluster_gap, 0.08, 2.0);
+            u.swing_deg = if u.swing_deg < 0.0 { -1.0 } else { ok(u.swing_deg, 0.0, 180.0) };
+            u.dressing.scale = ok(u.dressing.scale, 0.25, 4.0);
             u.seed &= 0xF_FFFF;
             u.density = ok(u.density, 0.15, 3.0);
             u.pleats = ok(u.pleats, 0.0, 3.0);
@@ -631,6 +999,14 @@ impl Recipe {
                 };
                 let edge = if wall { 0.04 } else { t.max(0.04) }.min(len * 0.2);
                 let max_w = len - 2.0 * edge;
+                if o.kind == OpeningKind::FlatDoors {
+                    // Hinged on the jambs, the whole height of the side.
+                    (o.w, o.h, o.sill, o.x, o.arched, o.frame, o.double) = (max_w.max(0.02), h, 0.0, 0.0, false, false, true);
+                    o.split = ok(o.split, 0.1, 0.9);
+                    o.open_deg = ok(o.open_deg, 0.0, 180.0);
+                    o.open_right = o.open_right.map(|r| ok(r, 0.0, 180.0));
+                    continue;
+                }
                 if o.w > max_w + 1e-3 {
                     notes.push(format!("{} made {max_w:.2} m wide to fit the wall", o.label()));
                 }
@@ -645,6 +1021,8 @@ impl Recipe {
                 let room = ((len - o.w) * 0.5 - edge).max(0.0);
                 o.x = if o.x.is_finite() { o.x.clamp(-room, room) } else { 0.0 };
                 o.open_deg = ok(o.open_deg, 0.0, 110.0);
+                o.open_right = o.open_right.map(|r| ok(r, 0.0, 110.0));
+                o.split = ok(o.split, 0.1, 0.9);
                 o.reveal = ok(o.reveal, 0.0, 1.5);
                 if o.kind == OpeningKind::Rose {
                     // Round windows are as tall as they are wide.

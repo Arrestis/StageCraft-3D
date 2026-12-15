@@ -79,7 +79,7 @@ fn everything_asked_for_is_understood_and_listed() {
         }
     }
     let titles: Vec<&str> = keywords::categories().iter().map(|c| c.title).collect();
-    assert_eq!(titles, ["Walls & Flats", "Curved Pieces", "Backdrops & Curtains", "Foliage & Nature", "Platforms & Wagons", "Stairs & Arches", "Arches & Columns", "Doors & Windows", "Roofs & Buildings", "Fences & Features", "Openings & Roofs", "Furniture & Props", "Dimensions, Curves & Stage Directions", "Materials"]);
+    assert_eq!(titles, ["Walls & Flats", "Curved Pieces", "Backdrops & Curtains", "Foliage & Nature", "Platforms & Wagons", "Stairs & Arches", "Arches & Columns", "Doors & Windows", "Roofs & Buildings", "Fences & Features", "Openings & Roofs", "Stairs, Hinged Flats & Set Dressing", "Furniture & Props", "Dimensions, Curves & Stage Directions", "Materials"]);
     for e in [
         "create a box 1m x 2m with a door in the front and a house style triangular roof",
         "curved wall 4m wide 3m tall with a 90 degree arc and arched doorway",
@@ -233,7 +233,12 @@ fn trees_hedges_and_rocks() {
     assert!(count("a leafy tree") > count("a tree") && count("a tree") > count("a sparse tree"));
     // The same words grow the same tree.
     assert_eq!(build(&r("an oak tree")), build(&r("an oak tree")));
+    // Ivy with a wall is set dressing: draped along the top and climbing one end.
     let x = r("a stone wall 3m x 2.4m with ivy");
+    assert_eq!(x.units.len(), 1);
+    assert!(x.units[0].dressing.ivy);
+    // Told where to go, it is a part of its own.
+    let x = r("a stone wall 3m x 2.4m with ivy in front");
     assert_eq!((x.units[1].base, x.units[1].place), (Base::Vine, Place::Front));
     assert_eq!(r("an ivy wall 3m x 2.4m").units[0].finish.kind, FinishKind::Foliage);
     let x = r("a rock 2m wide");

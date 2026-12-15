@@ -64,7 +64,7 @@ fn at(c: (f32, f32), r: f32, deg: f32) -> (f32, f32) {
 }
 
 /// Where a curve's centre goes so that the whole of it is centred on the spot.
-fn centre(r: f32, inner: f32, sweep: f32) -> (f32, f32) {
+pub(crate) fn centre(r: f32, inner: f32, sweep: f32) -> (f32, f32) {
     let (_, z0, z1) = arc_box(inner, sweep);
     (0.0, -r * (z0 + z1) * 0.5)
 }
@@ -224,23 +224,43 @@ pub(crate) fn curved_rail(v: &mut Vec<Block>, c: (f32, f32), r: f32, from: f32, 
 
 pub(crate) fn curved_stairs(u: &Unit) -> Vec<Block> {
     let n = u.treads.max(1);
-    let arc = u.arc.clamp(15.0, 330.0);
+    let arc = u.arc.clamp(15.0, 360.0);
     let r = u.d.max(u.w + 0.3);
     let c = centre(r, (r - u.w) / r, arc);
     let (rise, step) = (u.h / n as f32, arc / n as f32);
+    // Turning right climbs clockwise seen from above (from the audience's left to their right);
+    // turning left climbs the other way round.
+    let dir = if u.turn_left { -1.0 } else { 1.0 };
+    let from = -dir * arc * 0.5;
+    // Once the stair comes round over its own start, the treads stand on posts instead.
+    let open = arc > 300.0;
     let mut v = Vec::new();
     for i in 0..n {
-        // Solid up from the floor, a little nosing on each tread.
-        let a = -arc * 0.5 + step * (i as f32 + 0.5);
+        let a = from + dir * step * (i as f32 + 0.5);
         let h = rise * (i + 1) as f32;
-        v.push(ring(ARC, c, r, u.w, a, step, 0.0, h - 0.03f32.min(h * 0.3)));
-        let mut tread = ring(ARC, c, r + 0.02, u.w + 0.04, a, step, h - 0.03f32.min(h * 0.3), 0.03f32.min(h * 0.3));
-        tread.finish = Some(darker(u.finish, 26));
-        v.push(tread);
+        let nose = 0.03f32.min(h * 0.3);
+        if open {
+            let mut slab = ring(ARC, c, r, u.w, a, step, h - 0.06, 0.06);
+            slab.finish = Some(darker(u.finish, 26));
+            v.push(slab);
+            let (x, z) = at(c, r - u.w * 0.5, a);
+            v.push(blk(Tool::Cylinder, [x, 0.0, z], [0.06, h - 0.06, 0.06]));
+        } else {
+            v.push(ring(ARC, c, r, u.w, a, step, 0.0, h - nose));
+            let mut tread = ring(ARC, c, r + 0.02, u.w + 0.04, a, step, h - nose, nose);
+            tread.finish = Some(darker(u.finish, 26));
+            v.push(tread);
+        }
     }
     if u.rail {
-        curved_rail(&mut v, c, r, -arc * 0.5, arc, rise, u.h - rise, n);
-        curved_rail(&mut v, c, r - u.w + 0.06, -arc * 0.5, arc, rise, u.h - rise, n);
+        // Right turn: the right-hand rail is on the inside of the curve.
+        let (outer_side, inner_side) = if u.turn_left { (1i8, -1i8) } else { (-1, 1) };
+        if u.rail_side.has(outer_side) {
+            crate::rails::curved_side(&mut v, u, c, r - 0.04, from, dir * arc, n, u.h);
+        }
+        if u.rail_side.has(inner_side) {
+            crate::rails::curved_side(&mut v, u, c, r - u.w + 0.04, from, dir * arc, n, u.h);
+        }
     }
     v
 }
@@ -250,16 +270,18 @@ pub(crate) fn spiral_stairs(u: &Unit) -> Vec<Block> {
     let r = u.w * 0.5;
     let arc = u.arc.max(60.0);
     let (rise, step) = (u.h / n as f32, arc / n as f32);
+    let dir = if u.turn_left { -1.0 } else { 1.0 };
     let mut pole = blk(Tool::Cylinder, [0.0; 3], [0.12, u.h + if u.rail { 1.0 } else { 0.1 }, 0.12]);
     pole.finish = Some(IRON);
     let mut v = vec![pole];
     for i in 0..n {
-        let a = step * (i as f32 + 0.5);
+        let a = dir * step * (i as f32 + 0.5);
         // Treads overlap a little, like real ones.
         v.push(ring(ARC, (0.0, 0.0), r, r - 0.05, a, (step * 1.2).min(90.0), rise * (i + 1) as f32 - 0.05, 0.05));
     }
     if u.rail {
-        curved_rail(&mut v, (0.0, 0.0), r, 0.0, arc, rise, u.h - rise, n);
+        // Only the outside has room for a rail.
+        crate::rails::curved_side(&mut v, u, (0.0, 0.0), r - 0.04, 0.0, dir * arc, n, u.h);
     }
     v
 }

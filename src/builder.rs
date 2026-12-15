@@ -259,11 +259,12 @@ fn plain_shapes(ui: &mut egui::Ui, loose: &mut Vec<Part>) {
             glow: 0.0,
             pattern: Default::default(),
             shine: None,
+            paint: None,
         });
     }
     if let Some((shape, size, rot)) = add_part {
         let n = loose.len() as f32;
-        loose.push(Part { shape, offset: [n * 0.3, 0.0, 0.0], size, rot, color: None, material: None, hinge: None, opacity: 1.0, glow: 0.0, pattern: Default::default(), shine: None });
+        loose.push(Part { shape, offset: [n * 0.3, 0.0, 0.0], size, rot, color: None, material: None, hinge: None, opacity: 1.0, glow: 0.0, pattern: Default::default(), shine: None, paint: None });
     }
 }
 

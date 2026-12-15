@@ -1,5 +1,48 @@
 # Changelog
 
+## v0.14.0 – 2026-12-15
+
+Curved stairs that turn either way, hinged flats that open and close, set dressing, and building
+plans.
+
+- **Curved stairs turning left or right**: "curved stairs curving left", "right-hand stairs",
+  "anticlockwise". The recipe has the turn, the sweep (30° to 360°; past 300° the treads stand on
+  posts), the inner radius, the step height (riser), the step length (tread depth) and the number
+  of steps. With "keep the step height" ticked, more steps make the stairs taller instead of
+  steeper. Say "step height 18cm" or "tread depth 28cm" in the words.
+- **Banisters and railings** on the left, the right or both sides (as you climb), in three styles:
+  traditional turned balusters with newel posts, a modern timber rail on iron balusters, or steel
+  stage pipe. Railing height, baluster spacing and newel posts can be changed. Straight, curved
+  and spiral stairs all have them.
+- **Hinged flats**: a flat hinged on its left or right edge, a book flat that folds down the
+  middle, and bi-parting flats that meet in the middle. Open angle from 0° to 180°, swinging
+  outward or inward.
+- **Two flats on a box, meeting in the middle**: "box 3m x 2m with 2 hinged flats in the front
+  meeting in the middle that open outward". They hang on the box's corners and meet exactly in
+  the middle. Share the width 50/50 or unevenly, open both together or each on its own, on any
+  side of a box. Double doors in walls have the same settings.
+- **Open / Close with one click**: a button at the top right of the 3D view (and in the
+  Inspector, or press O) swings doors and flats open or shut smoothly. Each leaf has its own
+  button and angle. Changing scene swings them to that scene's angles.
+- **Set dressing**: eight wallpapers and wall treatments (Victorian damask, floral vintage,
+  striped parlour, brick veneer, wood wainscoting, plaster, peeling aged wallpaper, solid scenic
+  paint) with main and accent colours, pattern size, and inside / outside / both sides. Wallpaper
+  on a hinged flat swings with it. Plants: potted plants either side of the way in, ferns along
+  the foot, ivy draped along the top and climbing one end (on hinged flats it swings with them),
+  and window boxes under windows.
+- **New words**: curving left/right, step height, riser height, step length, tread depth,
+  banister(s), railing, handrail, balustrade, pipe rail, hinged flat, opening flat, bi-parting
+  flats, double flat doors, French flats, two flats meeting in the middle, outward/inward
+  opening, wallpaper (damask, floral, striped, brick veneer, peeling, scenic paint), inside,
+  outside, with plants, potted plants, climbing ivy, hanging vines, window box, ferns, dressed.
+  Build Keywords has a new group for them and three new ready-to-run examples.
+- **Building plans**: File › Export building plans for set pieces (and Building plan… in the
+  Inspector) saves a printable A3 PDF: a plan, a front and a side drawn to a standard scale, the
+  overall sizes, a 3D view, a parts / cut list, and suggested timber framing and ply sheets for
+  flats and decks. Identical pieces share one sheet.
+- **Ground Plan view** now looks like a drawn plan on paper, without beam cones.
+- New chapter in the manual: Curved stairs, hinged flats and set dressing.
+
 ## v0.13.0 – 2026-12-11
 
 A timeline, pianos and props, theatre lighting conventions, and building by plain description.

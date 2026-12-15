@@ -23,7 +23,7 @@ pub struct Practical {
 }
 
 fn pt(shape: Shape, offset: [f32; 3], size: [f32; 3], color: [u8; 3], m: Material) -> Part {
-    Part { shape, offset, size: size.map(|s| s.max(0.004)), rot: 0.0, color: Some(color), material: Some(m), hinge: None, opacity: 1.0, glow: 0.0, pattern: Default::default(), shine: None }
+    Part { shape, offset, size: size.map(|s| s.max(0.004)), rot: 0.0, color: Some(color), material: Some(m), hinge: None, opacity: 1.0, glow: 0.0, pattern: Default::default(), shine: None, paint: None }
 }
 fn bx(x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, c: [u8; 3]) -> Part {
     pt(Shape::Box, [x, y, z], [w, h, d], c, Material::PaintedWood)

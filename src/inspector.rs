@@ -36,7 +36,13 @@ fn moving_parts_bar(ui: &mut Ui, p: &mut Piece) {
     }
     let open = crate::library::is_open(p);
     ui.horizontal(|ui| {
-        let txt = if open { "🚪 Shut" } else { "🚪 Open" };
+        let flats = p.parts.iter().any(|q| q.hinge.as_ref().map(|h| h.label.contains("flat") || h.label.contains("leaf") || h.label == "Flat").unwrap_or(false));
+        let txt = match (open, flats) {
+            (true, true) => "🚪 Close doors / flats",
+            (false, true) => "🚪 Open doors / flats",
+            (true, false) => "🚪 Shut",
+            (false, false) => "🚪 Open",
+        };
         if ui.add(egui::Button::new(RichText::new(txt).size(15.0)).min_size(egui::vec2(90.0, 26.0))).on_hover_text("Open or shut its doors, lids, gates and drawers (key O)").clicked() {
             crate::library::toggle_open(p);
         }
@@ -195,8 +201,18 @@ fn hinge_list(ui: &mut Ui, p: &mut Piece) {
         }
         for (n, mut val, max) in names {
             let drawer = p.parts.iter().any(|q| q.hinge.as_ref().map(|h| h.slide > 0.0 && h.label == n).unwrap_or(false));
-            let sl = egui::Slider::new(&mut val, 0.0..=max.max(1.0)).suffix(if drawer { "%" } else { "°" }).fixed_decimals(0).text(n.as_str());
-            if ui.add(sl).changed() {
+            let mut changed = false;
+            ui.horizontal(|ui| {
+                // One leaf on its own: open or shut.
+                let txt = if val > 0.5 { "Shut" } else { "Open" };
+                if ui.small_button(txt).on_hover_text(format!("Open or shut just the {}", n.to_lowercase())).clicked() {
+                    val = if val > 0.5 { 0.0 } else { max.min(90.0) };
+                    changed = true;
+                }
+                let sl = egui::Slider::new(&mut val, 0.0..=max.max(1.0)).suffix(if drawer { "%" } else { "°" }).fixed_decimals(0).text(n.as_str());
+                changed |= ui.add(sl).changed();
+            });
+            if changed {
                 for (i, q) in p.parts.iter_mut().enumerate() {
                     let hit = q.hinge.as_ref().map(|h| name_of(i, h) == n).unwrap_or(false);
                     if hit {
@@ -438,7 +454,14 @@ impl App {
                 ui.label("Name");
                 ui.text_edit_singleline(&mut p.name);
             });
-            ui.label(RichText::new(&p.category).color(Color32::from_gray(150)));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(&p.category).color(Color32::from_gray(150)));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("📐 Building plan…").on_hover_text("Save a printable PDF for building this piece: plan, front and side drawn to scale, its sizes, a parts / cut list and suggested framing").clicked() {
+                        action = 7;
+                    }
+                });
+            });
             if p.structure.is_none() {
                 moving_parts_bar(ui, p);
             }
@@ -630,6 +653,7 @@ impl App {
         }
         match action {
             1 => self.duplicate_piece(idx),
+            7 => self.export_plans(Some(idx), now),
             2 => self.delete_selected(),
             3 => {
                 let p = self.state().pieces[idx].clone();

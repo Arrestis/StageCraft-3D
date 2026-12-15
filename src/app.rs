@@ -170,6 +170,8 @@ pub struct App {
     pub show_rigging: bool,
     pub feet: bool,
     pub animate: bool,
+    /// Hinged parts on their way open or shut.
+    pub swings: crate::swinganim::Swings,
     pub tab: LeftTab,
     pub builder: Option<Builder>,
     drag: Option<Drag>,
@@ -280,6 +282,7 @@ impl App {
             show_rigging: true,
             feet: false,
             animate: true,
+            swings: Default::default(),
             tab: LeftTab::Library,
             builder: None,
             drag: None,
@@ -568,6 +571,8 @@ impl App {
                             crate::library::toggle_open(&mut app.state_mut().pieces[i]);
                         }
                     }
+                    "plans" => app.write_plans_to(None, val),
+                    "plan1" => app.write_plans_to(Some(0), val),
                     "cam" => {
                         let p = match val {
                             "director" => CamPreset::Director,
@@ -727,11 +732,18 @@ impl App {
                 let big = if big < 11.0 { big * 0.8 } else { big };
                 // Low rooms have lighting bars over the house: look from higher and further back.
                 let big = if v.open_end_stage { big.max(13.0) } else { big };
-                Orbit::from_eye(
-                    v3(hw * 0.55 + big * 0.2, v.pros_height * 0.6 + big * 0.62, v.apron_depth + big * 0.72),
-                    v3(0.0, 0.6, -depth * 0.45),
-                    48.0,
-                )
+                let mut eye = v3(hw * 0.55 + big * 0.2, v.pros_height * 0.6 + big * 0.62, v.apron_depth + big * 0.72);
+                // A room with a ceiling has roof trusses and an arch header: look under them,
+                // or they hide the set from the overview.
+                if v.palette().ceiling.is_some() && !v.open_end_stage {
+                    let under = (v.pros_height - 0.3).max(2.4);
+                    if eye.y > under {
+                        let drop = eye.y - under;
+                        eye.y = under;
+                        eye.z += drop * 0.7;
+                    }
+                }
+                Orbit::from_eye(eye, v3(0.0, 0.6, -depth * 0.45), 48.0)
             }
             CamPreset::TopDown => {
                 let cz = (v.apron_depth + 1.0 - depth) * 0.5;
@@ -913,6 +925,9 @@ impl App {
         let dt = ctx.input(|i| i.stable_dt).min(0.1);
 
         if self.animate_display(dt) {
+            ctx.request_repaint();
+        }
+        if self.step_swings(dt) {
             ctx.request_repaint();
         }
         if let Some(goal) = self.orbit_goal {
@@ -1663,7 +1678,7 @@ impl App {
         crate::joins::apply(self.state_mut());
         crate::rig::apply(&mut self.project.rig);
         let mut opts = BuildOpts {
-            show_beams: self.show_beams,
+            show_beams: self.show_beams && !self.orbit.ortho,
             plan_view: self.orbit.ortho,
             work_mode: self.work_mode,
             show_sightlines: self.show_sightlines,
@@ -1679,7 +1694,12 @@ impl App {
                 opts.draft = Some(library::make_piece(&b.item, 0, pos));
             }
         }
-        let shown = self.shown_project();
+        let mut shown = self.shown_project();
+        if self.swings_moving() {
+            // Doors and flats part way open or shut.
+            let p = shown.get_or_insert_with(|| self.project.clone());
+            self.apply_swings(p);
+        }
         let (geo, labels) = scene::build(shown.as_ref().unwrap_or(&self.project), &self.disp, &opts);
         let mut flagged: Vec<u32> = if self.show_warnings { self.warnings.iter().map(|w| OBJ_PIECE + w.piece as u32).collect() } else { vec![] };
         flagged.sort_unstable();
@@ -1694,6 +1714,7 @@ impl App {
             show_beams: self.show_beams,
             outlines: true,
             haze: self.haze_level(),
+            plan: self.orbit.ortho,
         };
         let cam = self.orbit.cam();
         let t0 = std::time::Instant::now();
@@ -1779,6 +1800,20 @@ impl App {
         }
         if self.aim_mode {
             painter.text(rect.center_top() + Vec2::new(0.0, 24.0), egui::Align2::CENTER_CENTER, "Click on the stage to aim the selected light (Esc to cancel)", egui::FontId::proportional(15.0), Color32::from_rgb(255, 210, 90));
+        }
+        // Quick action: open or close the selected piece's doors and hinged flats.
+        let (kind, idx) = (self.sel & OBJ_MASK, (self.sel & !OBJ_MASK) as usize);
+        if kind == OBJ_PIECE && idx < self.state().pieces.len() && !self.show_rt.show_mode && crate::library::has_moving_parts(&self.state().pieces[idx]) {
+            let open = crate::library::is_open(&self.state().pieces[idx]);
+            let flats = self.state().pieces[idx].parts.iter().any(|q| q.hinge.as_ref().map(|h| h.label.contains("flat") || h.label.contains("leaf") || h.label == "Flat").unwrap_or(false));
+            let what = if flats { "doors / flats" } else { "doors & lids" };
+            let txt = if open { format!("🚪 Close {what}") } else { format!("🚪 Open {what}") };
+            let br = Rect::from_min_size(Pos2::new(rect.max.x - 200.0, rect.min.y + 10.0), Vec2::new(190.0, 30.0));
+            let b = egui::Button::new(egui::RichText::new(txt).size(14.0).strong()).fill(Color32::from_rgb(150, 96, 30));
+            if ui.put(br, b).on_hover_text("Swing them open or shut (key O). Each leaf has its own slider in the Inspector.").clicked() {
+                let p = &mut self.state_mut().pieces[idx];
+                crate::library::toggle_open(p);
+            }
         }
     }
 }

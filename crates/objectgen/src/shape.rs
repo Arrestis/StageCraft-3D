@@ -190,6 +190,49 @@ pub fn make_unit(d: &DUnit, notes: &mut Vec<String>) -> (Unit, Option<f32>) {
         }
     }
     (u.convex, u.dado, u.cornice, u.rail) = (d.convex, d.dado, d.cornice, u.rail || d.rail);
+    u.turn_left = d.turn_left.unwrap_or(false);
+    u.riser = d.sizes.get(Dim::Riser).unwrap_or(0.0);
+    u.tread = d.sizes.get(Dim::Tread).unwrap_or(0.0);
+    if let Some(s) = d.rail_side {
+        (u.rail_side, u.rail) = (s, true);
+    }
+    if let Some(s) = d.rail_style {
+        (u.rail_style, u.rail) = (s, true);
+    }
+    // Flats that swing.
+    if base == Base::Wall {
+        u.hinge = match t.style {
+            Style::HingedFlat => d.hinge.unwrap_or(HingeEdge::Left),
+            Style::BiParting => HingeEdge::Pair,
+            Style::BookFlat => HingeEdge::Centre,
+            _ => HingeEdge::None,
+        };
+    }
+    u.swing_in = d.swing_in.unwrap_or(false);
+    if d.ajar && u.hinge != HingeEdge::None {
+        u.swing_deg = if u.hinge == HingeEdge::Centre { 120.0 } else { 60.0 };
+    }
+    // Set dressing.
+    if let Some(p) = d.paper {
+        u.dressing.set_paper(if p == Paper::None { Paper::Damask } else { p });
+    }
+    if d.dado && u.hinge != HingeEdge::None {
+        // Hinged flats carry their wainscoting painted on.
+        u.dado = false;
+        if u.dressing.paper == Paper::None {
+            u.dressing.set_paper(Paper::Wainscot);
+        }
+    }
+    if let Some(s) = d.paper_side {
+        u.dressing.side = s;
+    }
+    u.dressing.window_boxes = d.window_boxes;
+    if d.dressed {
+        u.dressing.potted = true;
+        if u.dressing.paper == Paper::None && matches!(base, Base::Box | Base::Wall) {
+            u.dressing.set_paper(Paper::Damask);
+        }
+    }
     u.density = d.density;
     if let Some(s) = d.style {
         u.style = s;
@@ -275,7 +318,9 @@ pub fn make_unit(d: &DUnit, notes: &mut Vec<String>) -> (Unit, Option<f32>) {
     }
     // Doors and windows.
     for o in &d.openings {
-        for _ in 0..o.count.clamp(1, 12) {
+        // A pair of flat doors is one opening, however many flats were counted.
+        let count = if o.kind == OpeningKind::FlatDoors { 1 } else { o.count.clamp(1, 12) };
+        for _ in 0..count {
             let faces = if o.faces.is_empty() { vec![if room { Face::Back } else { Face::Front }] } else { o.faces.clone() };
             for f in faces {
                 if !f.is_wall() {
@@ -347,6 +392,7 @@ fn make_opening(d: &DOpen, face: Face, side: Option<f32>, u: &Unit) -> Opening {
     o.shutters = d.shutters;
     o.reveal = d.sizes.get(Dim::Reveal).unwrap_or(0.0);
     o.frame = d.frame.unwrap_or(o.frame);
+    o.inward = d.inward.unwrap_or(false);
     if d.ajar {
         o.open_deg = 70.0;
     }
