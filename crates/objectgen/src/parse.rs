@@ -56,7 +56,23 @@ pub fn parse(text: &str, opt: &ParseOptions) -> Result<Parsed, String> {
         return Err(if ignored.is_empty() { format!("That doesn't name anything to build yet. {hint}") } else { format!("I don't know how to build “{}”. {hint}", ignored.join(", ")) });
     }
     let mut notes = Vec::new();
-    let mut recipe = Recipe { prompt: text.trim().to_string(), name: String::new(), spot: draft.spot, units: assemble(&draft, &mut notes) };
+    let mut mirror = [false; 3];
+    for u in &draft.units {
+        for k in 0..3 {
+            mirror[k] ^= u.mirror[k];
+        }
+    }
+    let mut recipe = Recipe { prompt: text.trim().to_string(), name: String::new(), spot: draft.spot, units: assemble(&draft, &mut notes), mirror };
+    // Stairs on their own, mirrored left to right, simply turn the other way.
+    if recipe.mirror[0] && recipe.units.len() == 1 && recipe.units[0].has_turn() {
+        recipe.mirror[0] = false;
+        recipe.units[0].turn_left = !recipe.units[0].turn_left;
+        recipe.units[0].rail_side = match recipe.units[0].rail_side {
+            RailSide::Left => RailSide::Right,
+            RailSide::Right => RailSide::Left,
+            s => s,
+        };
+    }
     for (i, u) in recipe.units.iter_mut().enumerate() {
         u.seed = seed(&recipe.prompt).wrapping_add(i as u32 * 7919);
     }

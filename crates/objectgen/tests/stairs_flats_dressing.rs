@@ -209,3 +209,82 @@ fn old_recipes_still_open() {
     assert!(u.dressing.is_bare());
     assert!(!build(&x).is_empty());
 }
+
+/// Which way a path of points turns, seen from above with upstage at the top: below 0 =
+/// clockwise (a right turn as you climb), above 0 = anticlockwise (left).
+fn turning(pts: &[(f32, f32, f32)]) -> f32 {
+    let mut t = 0.0;
+    for w in pts.windows(3) {
+        let (a, b) = ((w[1].0 - w[0].0, -(w[1].2 - w[0].2)), (w[2].0 - w[1].0, -(w[2].2 - w[1].2)));
+        t += a.0 * b.1 - a.1 * b.0;
+    }
+    t
+}
+
+#[test]
+fn left_means_anticlockwise_and_right_clockwise_as_you_climb() {
+    for words in ["curved stairs 2m tall", "spiral stairs 2m diameter 3m high"] {
+        let right = r(&format!("{words} curving right"));
+        let left = r(&format!("{words} curving left"));
+        let (tr, tl) = (treads(&build(&right)), treads(&build(&left)));
+        let tr: Vec<_> = if tr.is_empty() { build(&right).iter().filter(|k| matches!(k.tool, Tool::Arc(..))).map(|k| (k.at[0], k.at[1], k.at[2])).collect() } else { tr };
+        let tl: Vec<_> = if tl.is_empty() { build(&left).iter().filter(|k| matches!(k.tool, Tool::Arc(..))).map(|k| (k.at[0], k.at[1], k.at[2])).collect() } else { tl };
+        let mut tr = tr;
+        let mut tl = tl;
+        tr.sort_by(|a, b| a.1.total_cmp(&b.1));
+        tl.sort_by(|a, b| a.1.total_cmp(&b.1));
+        assert!(turning(&tr) < 0.0, "{words} curving right turns clockwise: {}", turning(&tr));
+        assert!(turning(&tl) > 0.0, "{words} curving left turns anticlockwise: {}", turning(&tl));
+    }
+    // Inner radius on the side it turns to: right turn, right-hand railing on the inside.
+    let x = r("curved stairs 2m tall curving right with a banister on the right");
+    let u = &x.units[0];
+    assert_eq!((u.turn_left, u.rail_side), (false, RailSide::Right));
+}
+
+#[test]
+fn named_stairs_turn_both_ways() {
+    for feat in ["l shaped stairs", "switchback stairs", "winder stairs", "helical stairs", "spiral ramp"] {
+        let right = r(&format!("{feat} curving right"));
+        let left = r(&format!("{feat} curving left"));
+        assert!(right.units[0].has_turn(), "{feat}");
+        assert!(!right.units[0].turn_left && left.units[0].turn_left, "{feat}");
+        let (br, bl) = (build(&right), build(&left));
+        assert_ne!(br, bl, "{feat}: left and right differ");
+        let mut m = br.clone();
+        mirror_x(&mut m);
+        assert_eq!(m.len(), bl.len());
+        for (a, b) in m.iter().zip(&bl) {
+            assert!(near(a.at[0], b.at[0], 1e-4) && near(a.at[2], b.at[2], 1e-4), "{feat}: left is right in a mirror");
+        }
+    }
+}
+
+#[test]
+fn mirroring_anything() {
+    // Stairs on their own turn the other way, keeping their steps and railings.
+    let x = r("curved stairs 2m tall step height 16cm curving right with banisters on the left mirrored");
+    let u = &x.units[0];
+    assert!(u.turn_left && !x.mirror[0]);
+    assert_eq!(u.rail_side, RailSide::Right);
+    assert!(near(u.riser, 0.16, 1e-4));
+    assert!(r("l shaped stairs mirrored").units[0].turn_left);
+    // Anything else is mirrored block by block; hinges change sides.
+    let plain = r("a wall 3m x 2.4m with a door on the left");
+    let m = r("a wall 3m x 2.4m with a door on the left mirrored");
+    assert!(m.mirror[0]);
+    let (bp, bm) = (build(&plain), build(&m));
+    let door = |b: &[Block]| b.iter().find(|k| k.swing.is_some()).map(|k| (k.at[0], k.swing.as_ref().unwrap().side)).unwrap();
+    let (dp, dm) = (door(&bp), door(&bm));
+    assert!(near(dp.0, -dm.0, 1e-4) && dp.1 == -dm.1, "{dp:?} / {dm:?}");
+    let z = r("a box 2m x 2m x 2m with a door in the front mirrored front to back");
+    assert!(z.mirror[2] && build(&z).iter().filter(|k| k.swing.is_some()).all(|k| k.at[2] < 0.0), "the door is at the back");
+    assert!(r("an arch upside down").mirror[1]);
+    // Mirrored twice is not mirrored.
+    let mut b = bp.clone();
+    mirror_x(&mut b);
+    mirror_x(&mut b);
+    for (a, c) in b.iter().zip(&bp) {
+        assert!(near(a.at[0], c.at[0], 1e-5) && near(a.rot.rem_euclid(360.0), c.rot.rem_euclid(360.0), 1e-3));
+    }
+}

@@ -130,6 +130,8 @@ enum Drag {
     Rig { idx: usize, offset: V3, plane_y: f32, vertical: bool },
     /// One of the handles round the selected piece.
     Handle(Box<crate::gizmo::Grab>),
+    /// Alt + drag on a piece: turn it left or right.
+    Spin { idx: usize, start_rot: f32, start_x: f32 },
     Revolve,
     Pit,
     Lift,
@@ -163,6 +165,8 @@ pub struct App {
     pub snap: bool,
     pub snap_step: f32,
     pub rot_step: f32,
+    /// Shift is held (for snapping while turning).
+    pub held_shift: bool,
     pub show_warnings: bool,
     pub show_labels: bool,
     pub show_grid: bool,
@@ -275,6 +279,7 @@ impl App {
             snap: true,
             snap_step: 0.25,
             rot_step: 15.0,
+            held_shift: false,
             show_warnings: true,
             show_labels: true,
             show_grid: true,
@@ -569,6 +574,17 @@ impl App {
                         let i = (app.sel & !OBJ_MASK) as usize;
                         if app.sel & OBJ_MASK == OBJ_PIECE && i < app.state().pieces.len() {
                             crate::library::toggle_open(&mut app.state_mut().pieces[i]);
+                        }
+                    }
+                    // mirror=x|y|z: mirror the selected piece.
+                    "mirror" => {
+                        let i = (app.sel & !OBJ_MASK) as usize;
+                        if app.sel & OBJ_MASK == OBJ_PIECE && i < app.state().pieces.len() {
+                            for c in val.chars() {
+                                if let Some(k) = "xyz".find(c) {
+                                    crate::mirror::mirror(&mut app.state_mut().pieces[i], k);
+                                }
+                            }
                         }
                     }
                     "plans" => app.write_plans_to(None, val),
@@ -1432,6 +1448,8 @@ impl App {
         }
 
         let shift = ui.input(|i| i.modifiers.shift);
+        let alt = ui.input(|i| i.modifiers.alt);
+        self.held_shift = shift;
         if resp.drag_started() {
             self.orbit_goal = None;
             let pos = resp.interact_pointer_pos().unwrap_or(rect.center());
@@ -1443,10 +1461,15 @@ impl App {
             // The press may have started on a handle of the selected piece.
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
             let grab = if primary { self.last_cm.as_ref().and_then(|cm| self.grab_handle(cm, &port, origin)) } else { None };
+            let turnable = |s: &Self, i: usize| i < s.state().pieces.len() && !s.state().pieces[i].locked && s.state().pieces[i].hinged_to.is_none();
             self.drag = Some(if !primary {
                 Drag::Pan
             } else if let Some(g) = grab {
                 Drag::Handle(Box::new(g))
+            } else if alt && kind == OBJ_PIECE && turnable(self, idx) {
+                // Alt + drag: turn it left or right.
+                self.sel = picked;
+                Drag::Spin { idx, start_rot: self.state().pieces[idx].rot, start_x: origin.x }
             } else if kind == OBJ_PIECE
                 && idx < self.state().pieces.len()
                 && !self.state().pieces[idx].locked
@@ -1590,6 +1613,15 @@ impl App {
                         }
                     }
                     self.drag = Some(Drag::Rig { idx, offset, plane_y, vertical });
+                }
+                Some(Drag::Spin { idx, start_rot, start_x }) => {
+                    // Drag right to turn right (clockwise from above), left to turn left.
+                    let raw = start_rot - (pos.x - start_x) * 0.6;
+                    let snapped = if shift || self.snap { (raw / self.rot_step).round() * self.rot_step } else { raw };
+                    if let Some(p) = self.state_mut().pieces.get_mut(idx) {
+                        p.rot = deg_wrap(snapped);
+                    }
+                    self.drag = Some(Drag::Spin { idx, start_rot, start_x });
                 }
                 Some(Drag::Handle(g)) => {
                     if let Some(cm) = self.last_cm.take() {
@@ -1770,6 +1802,17 @@ impl App {
         if grab.is_some() || self.drag.is_none() {
             self.paint_handles(&painter, &cm, &port, mouse, grab);
         }
+        // Turning with Alt + drag: how far, and which way.
+        if let (Some(Drag::Spin { idx, start_rot, .. }), Some(m)) = (&self.drag, mouse) {
+            if let Some(p) = self.state().pieces.get(*idx) {
+                let by = deg_wrap(p.rot - start_rot);
+                let txt = format!("↻ {:.0}°  ({:.0}° {})", p.rot, by.abs(), if by >= 0.0 { "left" } else { "right" });
+                let g = painter.layout_no_wrap(txt, egui::FontId::proportional(13.0), Color32::WHITE);
+                let r = Rect::from_min_size(m + Vec2::new(14.0, -26.0), g.size() + Vec2::new(12.0, 6.0));
+                painter.rect_filled(r, 5.0, Color32::from_rgba_unmultiplied(14, 16, 22, 230));
+                painter.galley(r.min + Vec2::new(6.0, 3.0), g, Color32::WHITE);
+            }
+        }
         self.last_cm = Some(cm);
 
         // ---- HUD ----
@@ -1801,8 +1844,33 @@ impl App {
         if self.aim_mode {
             painter.text(rect.center_top() + Vec2::new(0.0, 24.0), egui::Align2::CENTER_CENTER, "Click on the stage to aim the selected light (Esc to cancel)", egui::FontId::proportional(15.0), Color32::from_rgb(255, 210, 90));
         }
-        // Quick action: open or close the selected piece's doors and hinged flats.
+        // Quick actions: turn the selected piece left or right by the step, or mirror it.
         let (kind, idx) = (self.sel & OBJ_MASK, (self.sel & !OBJ_MASK) as usize);
+        if kind == OBJ_PIECE && idx < self.state().pieces.len() && !self.show_rt.show_mode && !self.state().pieces[idx].locked && self.state().pieces[idx].hinged_to.is_none() {
+            let y = rect.min.y + 46.0;
+            let step = self.rot_step;
+            let mut x = rect.max.x - 10.0;
+            let mut put = |ui: &mut egui::Ui, w: f32, txt: String, tip: &str| {
+                x -= w;
+                let r = Rect::from_min_size(Pos2::new(x, y), Vec2::new(w - 4.0, 26.0));
+                ui.put(r, egui::Button::new(egui::RichText::new(txt).size(13.0))).on_hover_text(tip).clicked()
+            };
+            let mirror = put(ui, 44.0, "⇋".into(), "Mirror left / right (more in the Inspector)");
+            let right = put(ui, 74.0, format!("⟳ {step:.0}°"), "Rotate right (clockwise). Change the step in the toolbar or Inspector.");
+            let left = put(ui, 74.0, format!("⟲ {step:.0}°"), "Rotate left (anticlockwise)");
+            if let Some(p) = self.state_mut().pieces.get_mut(idx) {
+                if left {
+                    crate::mirror::turn(p, step);
+                }
+                if right {
+                    crate::mirror::turn(p, -step);
+                }
+                if mirror {
+                    crate::mirror::mirror(p, 0);
+                }
+            }
+        }
+        // Quick action: open or close the selected piece's doors and hinged flats.
         if kind == OBJ_PIECE && idx < self.state().pieces.len() && !self.show_rt.show_mode && crate::library::has_moving_parts(&self.state().pieces[idx]) {
             let open = crate::library::is_open(&self.state().pieces[idx]);
             let flats = self.state().pieces[idx].parts.iter().any(|q| q.hinge.as_ref().map(|h| h.label.contains("flat") || h.label.contains("leaf") || h.label == "Flat").unwrap_or(false));

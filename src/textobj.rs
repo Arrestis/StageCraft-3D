@@ -110,6 +110,8 @@ pub fn item(r: &gen::Recipe) -> LibItem {
         structure: None,
         roof: None,
         practical: None,
+        // Left/right and front/back are built into the parts; upside down is drawn.
+        mirror: [false, r.mirror[1], false],
     }
 }
 
@@ -250,6 +252,8 @@ pub fn apply_recipe(p: &mut Piece, r: gen::Recipe) {
     let was_default = p.recipe.as_ref().map(|old| old.units.iter().map(|u| u.openings.iter().map(|o| o.open_deg).collect::<Vec<_>>()).collect::<Vec<_>>());
     let is_default = r.units.iter().map(|u| u.openings.iter().map(|o| o.open_deg).collect::<Vec<_>>()).collect::<Vec<_>>();
     p.parts = np.parts;
+    // Upside down is drawn, so it lives on the piece too.
+    p.mirror[1] = np.mirror[1];
     if was_default.as_ref() == Some(&is_default) {
         for h in p.parts.iter_mut().filter_map(|q| q.hinge.as_mut()) {
             if let Some((_, deg)) = open.iter().find(|o| o.0 == h.label) {

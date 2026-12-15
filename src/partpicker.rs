@@ -60,7 +60,7 @@ fn thumb(ui: &Ui, term: usize, left: &mut u32) -> Option<TextureHandle> {
         return None;
     }
     *left -= 1;
-    let r = gen::Recipe { prompt: String::new(), name: String::new(), units: vec![gen::Unit::of_term(term)], spot: None };
+    let r = gen::Recipe { prompt: String::new(), name: String::new(), units: vec![gen::Unit::of_term(term)], spot: None, mirror: [false; 3] };
     let t = ui.ctx().load_texture(format!("part{term}"), picture(&textobj::item(&r), 28.0, 172, 132), egui::TextureOptions::LINEAR);
     ui.data_mut(|d| d.insert_temp(id, t.clone()));
     Some(t)

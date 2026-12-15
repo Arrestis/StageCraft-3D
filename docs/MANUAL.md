@@ -2,7 +2,7 @@
 
 # Stagecraft 3D – User & Operator Manual
 
-Version 0.14.0 · by Doug Rumble · also as a [PDF](Stagecraft-3D-Manual.pdf) and inside the app (F1).
+Version 0.15.0 · by Doug Rumble · also as a [PDF](Stagecraft-3D-Manual.pdf) and inside the app (F1).
 
 
 ## Welcome
@@ -11,7 +11,7 @@ Stagecraft 3D helps you plan a show and then run it. You pick a real theatre, pu
 
 Everything happens on your own computer. Sound files play straight from your disk through the computer's own sound output: no internet, no network and no other sound software are needed. You can use Stagecraft backstage, in a hall with no Wi-Fi, or on a laptop on the stage manager's desk.
 
-This is the User & Operator Manual for version 0.14.0. It is written for directors, stage managers, operators and technicians. You don't need to know anything about computers, 3D design or show-control software. The same manual is built into the program: press F1, or File › User & Operator Manual.
+This is the User & Operator Manual for version 0.15.0. It is written for directors, stage managers, operators and technicians. You don't need to know anything about computers, 3D design or show-control software. The same manual is built into the program: press F1, or File › User & Operator Manual.
 
 
 ### What you can do
@@ -235,10 +235,18 @@ Ctrl+Z undoes the last change to the set, and Ctrl+Y (or Ctrl+Shift+Z) puts it b
 
 ### Curved stairs that turn left or right
 
-Say which way the stairs turn as you climb them: curved stairs curving left (anticlockwise, seen from above) or curving right (clockwise). Left-hand stairs, right-hand stairs, turning left and anticlockwise work too. Straight stairs that are told to curve become curved stairs.
+Every turning stair has an explicit curve direction, stored with it and shown in the recipe (in the Text to Object window, and in the Inspector for stairs already on stage):
+
+- Curve Left: climbing from the bottom step, the stairs bend to your left – anticlockwise seen from above. The inside of the curve (the inner radius) is on your left, the outside on your right.
+- Curve Right: climbing from the bottom step, the stairs bend to your right – clockwise seen from above. The inside of the curve is on your right. This is the usual direction.
+
+It works for curved stairs, spiral stairs and the named staircases that turn (L-shaped, switchback, winder, helical stairs and the spiral ramp). Switching between Left and Right rebuilds the stair where it stands and keeps its step height, step length, width, sweep and railings. Railings are named as you climb, so a right-hand railing on stairs curving right is on the inside of the curve.
+
+In words: curving left, curve left, turn left, turning left, left-hand stairs, anticlockwise; curving right, curve right, turn right, right-hand stairs, clockwise.
 
 - curved stairs curving right 3m tall with banisters on both sides
 - left-hand stairs 2m tall step height 17cm tread depth 30cm
+- l shaped stairs 2.6m tall turning left
 
 ![Curved stairs curving right, with turned banisters and newel posts on both sides](manual/images/curved-stairs.png)
 
@@ -299,6 +307,37 @@ In words: floral wallpaper inside, striped wallpaper, damask wallpaper, brick ve
 Any part's pattern can also be changed by hand in Build Custom Piece, where the new wallpapers are in the pattern list.
 
 Everything made this way goes into your library under Generated with its hinges, open angles, railings and dressing, and is placed in the current scene ready to open and close.
+
+
+## Turning and mirroring any piece
+
+
+### Turning left or right with the mouse
+
+Select a piece and a yellow ring appears round its foot. Drag anywhere on the ring (or the yellow dot on it) to turn the piece about its middle; a label by the mouse shows the angle and how far it has turned left or right. Hold Shift to turn in steps (the step in the toolbar, such as 15°), or switch Snap on.
+
+You can also hold Alt and drag the piece itself left or right: dragging right turns it right (clockwise from above), dragging left turns it left. Shift snaps here too. Alt + drag never moves the camera, and an ordinary drag still moves the piece.
+
+
+### Rotate left and right buttons
+
+- At the top right of the 3D view, ⟲ and ⟳ turn the selected piece left (anticlockwise) or right (clockwise) by the step.
+- In the Inspector, Turn & mirror has ⟲ Rotate left (CCW) and ⟳ Rotate right (CW), and a step of 1°, 5°, 15°, 45°, 90° or any number you type. Q and E on the keyboard turn it too.
+
+
+### Mirroring
+
+Turn & mirror in the Inspector mirrors any piece – flats, boxes, hinged flats and doors, stairs, furniture, plants, cloths, and pieces from the library or Build Custom Piece:
+
+- ⇋ Mirror left / right (Mirror X) swaps its left and right. Doors and hinged flats change sides, openings move across, and stairs turn the other way.
+- ⇵ Mirror front / back (Mirror Z) swaps its front and back.
+- ⇅ Flip upside down (Mirror Y) turns it over, still standing on the stage floor.
+
+The ⇋ button at the top right of the 3D view mirrors left to right in one click.
+
+Pieces made from words are rebuilt mirrored, part by part, so every hinge, spiral rail and curve is a real mirror image. Stairs on their own simply change direction: mirroring curved stairs curving right makes them curve left, with the railings swapped so they stay on the same side of the curve. Other pieces are drawn mirrored; when an odd number of mirrors is on, Stagecraft turns every face the other way round and works out its shading again, so nothing looks inside out or goes missing. Mirroring never moves a piece off the floor.
+
+The mirror settings are saved with the piece in the scene and in the project, kept when you save a piece to your library, and undone and redone like any other change. In the Text to Object recipe they are under ⇋ Mirror; in words say mirrored (or mirror left, mirror right, flipped, mirror image), mirrored front to back, or upside down.
 
 
 ## Build Keywords reference
@@ -683,11 +722,15 @@ Cut openings into a box or a wall, and put a roof on it.
 
 ### Stairs, Hinged Flats & Set Dressing
 
-Turn curved stairs left or right, size the steps, add banisters; hinge flats so they open and shut; dress them with wallpaper and plants.
+Turn curved stairs left or right, size the steps, add banisters; hinge flats so they open and shut; dress them with wallpaper and plants; mirror anything. On stage, turn any piece left or right with the yellow ring, Alt + drag or the ⟲ / ⟳ buttons, and mirror it from the Inspector.
 
 | Words | What it does | Example |
 | --- | --- | --- |
-| curving left, curving right, left-hand stairs, right-hand stairs, anticlockwise, clockwise, turning left | Which way curved stairs turn as you climb them | curved stairs curving left 2m tall |
+| curving left, curve left, turn left, turning left, left-hand stairs, anticlockwise | Curve Left: climbing from the bottom step, the stairs bend to your left (anticlockwise from above). Curved, spiral, L-shaped, winder, switchback and helical stairs | curved stairs curving left 2m tall |
+| curving right, curve right, turn right, turning right, right-hand stairs, clockwise | Curve Right: climbing, the stairs bend to your right (clockwise from above). The usual way | l shaped stairs 2.6m tall turning right |
+| mirrored, mirror left, mirror right, flipped, mirror image | Mirror it left to right: doors and hinges change sides, stairs turn the other way | a wall 3m x 2.4m with a door on the left mirrored |
+| mirrored front to back, flipped front to back | Mirror it front to back | a box 2m x 2m x 2m with a door in the front mirrored front to back |
+| upside down, flipped vertically | Turn it upside down, still standing on the floor | an arch 2m wide and 3m tall upside down |
 | step height, riser height | How high each step is; the number of steps follows the height | stairs 1m wide 1.08m high step height 18cm |
 | step length, tread depth | How deep each step is (curved stairs: along the middle of the flight) | curved stairs 2m high tread depth 30cm |
 | banister, banisters, balustrade, turned balusters | Turned timber balusters with newel posts | stairs 1m wide 1.2m high with banisters |
@@ -1200,6 +1243,7 @@ The Override Controls in the sidebar switch whole kinds of input or output off a
 - Enter in the Text to Object box – build it. Shift+Enter – a new line.
 - Arrow keys – nudge the selected piece. Page Up / Page Down – raise or lower it.
 - Q / E – turn the selected piece (hold Shift for 1 degree).
+- Alt + drag on a piece – turn it left or right (Shift snaps to the step). Dragging the yellow ring does the same.
 - Delete – remove the selected piece. Ctrl+D – duplicate it.
 - O – open or shut doors, lids and drawers. F – focus the view on the selection.
 - In the Live Stage window: F11 or F fullscreen, B borderless, I cue information.
@@ -1256,7 +1300,7 @@ RELEASING.md has the full step-by-step guide.
 
 ### Every earlier version
 
-No version is ever deleted. Each has a git tag (v0.4.0 … v0.14.0), its Windows and Linux files in releases/v<version>, and its GitHub release with every download. To see them, or rebuild one in a separate folder without touching your copy:
+No version is ever deleted. Each has a git tag (v0.4.0 … v0.15.0), its Windows and Linux files in releases/v<version>, and its GitHub release with every download. To see them, or rebuild one in a separate folder without touching your copy:
 
 - powershell -ExecutionPolicy Bypass -File scripts\\previous-builds.ps1 list (or inspect v0.9.0, or rebuild v0.9.0)
 - scripts/previous-builds.sh list | inspect <tag> | rebuild <tag> on macOS / Linux

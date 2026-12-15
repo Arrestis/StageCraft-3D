@@ -135,6 +135,11 @@ pub fn swing_point(l: V3, size: V3, h: &Hinge) -> V3 {
 }
 
 pub fn piece_geo(g: &mut Geo, p: &Piece, base: V3, rot: f32, obj: u32, highlight: bool) {
+    let first_tri = g.tris.len();
+    // Mirrored: flip across the piece's own middle (upside down keeps it on the floor).
+    let [mx, my, mz] = p.mirror;
+    let tall = p.size[1];
+    let mirror = move |v: V3| v3(if mx { -v.x } else { v.x }, if my { tall - v.y } else { v.y }, if mz { -v.z } else { v.z });
     let sx = p.size[0] / p.base_size[0].max(1e-3);
     let sy = p.size[1] / p.base_size[1].max(1e-3);
     let sz = p.size[2] / p.base_size[2].max(1e-3);
@@ -178,7 +183,7 @@ pub fn piece_geo(g: &mut Geo, p: &Piece, base: V3, rot: f32, obj: u32, highlight
             if let Some(h) = &hinge {
                 l = swing_point(l, ps, h);
             }
-            let o = v3((l.rot_y(prot) + po).x * sx, (l.rot_y(prot) + po).y * sy, (l.rot_y(prot) + po).z * sz).rot_y(rot) + base;
+            let o = mirror(v3((l.rot_y(prot) + po).x * sx, (l.rot_y(prot) + po).y * sy, (l.rot_y(prot) + po).z * sz)).rot_y(rot) + base;
             let mt = &mut g.mats[mat as usize];
             (mt.pat, mt.org, mt.ang) = (pat as u8, o, prot + rot + theta);
             if pat.two_tone() {
@@ -194,9 +199,18 @@ pub fn piece_geo(g: &mut Geo, p: &Piece, base: V3, rot: f32, obj: u32, highlight
             }
             let local = l.rot_y(prot) + po;
             let scaled = v3(local.x * sx, local.y * sy, local.z * sz);
-            scaled.rot_y(rot) + base
+            mirror(scaled).rot_y(rot) + base
         };
         add_shape(g, part.shape, &xf, mat, obj);
+    }
+    // An odd number of flips turns every face inside out: wind them the other way round and
+    // work out their normals again, and draw both sides so nothing is culled away.
+    if (mx as u8 + my as u8 + mz as u8) % 2 == 1 {
+        for t in g.tris[first_tri..].iter_mut() {
+            t.p.swap(1, 2);
+            t.n = (t.p[1] - t.p[0]).cross(t.p[2] - t.p[0]).norm();
+            t.cull = false;
+        }
     }
 }
 

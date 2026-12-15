@@ -41,7 +41,7 @@ impl Element {
         e
     }
     fn recipe(&self) -> gen::Recipe {
-        gen::Recipe { prompt: String::new(), name: String::new(), units: vec![self.unit.clone()], spot: None }
+        gen::Recipe { prompt: String::new(), name: String::new(), units: vec![self.unit.clone()], spot: None, mirror: [false; 3] }
     }
     /// Keep its sizes buildable.
     pub fn fit(&mut self) {
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn a_saved_piece_can_be_opened_and_changed() {
-        let mut it = LibItem { name: "Keep".into(), category: "Custom".into(), material: Material::Stone, color: [1, 2, 3], parts: vec![], template: None, recipe: None, assembly: None, structure: None, roof: None, practical: None };
+        let mut it = LibItem { name: "Keep".into(), category: "Custom".into(), material: Material::Stone, color: [1, 2, 3], parts: vec![], template: None, recipe: None, assembly: None, structure: None, roof: None, practical: None, mirror: [false; 3] };
         let mut a = Assembly::default();
         a.add(unit("castle tower"));
         a.store(&mut it);

@@ -598,21 +598,21 @@ pub fn generate(t: &Template) -> Vec<Part> {
 
 fn item(name: &str, cat: &str, mat: Material, color: [u8; 3], t: Template) -> LibItem {
     let parts = generate(&t);
-    LibItem { name: name.into(), category: cat.into(), material: mat, color, parts, template: Some(t), recipe: None, assembly: None, structure: None, roof: None, practical: None }
+    LibItem { name: name.into(), category: cat.into(), material: mat, color, parts, template: Some(t), recipe: None, assembly: None, structure: None, roof: None, practical: None, mirror: [false; 3] }
 }
 
 pub const CATEGORIES: [&str; 7] = ["Furniture", props::DRESSING, props::HAND, "Walls & Doors", "Levels & Stairs", "Exterior", "Rehearsal"];
 
 /// A piece with no settings beyond its size.
 fn fixed(name: &str, cat: &str, mat: Material, color: [u8; 3], parts: Vec<Part>) -> LibItem {
-    LibItem { name: name.into(), category: cat.into(), material: mat, color, parts, template: None, recipe: None, assembly: None, structure: None, roof: None, practical: None }
+    LibItem { name: name.into(), category: cat.into(), material: mat, color, parts, template: None, recipe: None, assembly: None, structure: None, roof: None, practical: None, mirror: [false; 3] }
 }
 
 /// A piece from the Text to Object catalogue, by name.
 fn from_word(name: &str, cat: &str, word: &str) -> LibItem {
     use stagecraft_objectgen as gen;
     let i = gen::lexicon::find(word).unwrap_or(0);
-    let r = gen::Recipe { prompt: String::new(), name: name.into(), units: vec![gen::Unit::of_term(i)], spot: None };
+    let r = gen::Recipe { prompt: String::new(), name: name.into(), units: vec![gen::Unit::of_term(i)], spot: None, mirror: [false; 3] };
     LibItem { category: cat.into(), recipe: None, ..crate::textobj::item(&r) }
 }
 
@@ -1113,6 +1113,7 @@ pub fn make_piece(item: &LibItem, id: u32, pos: [f32; 3]) -> Piece {
         roof: item.roof.clone(),
         practical: item.practical,
         pattern: Default::default(),
+        mirror: item.mirror,
     }
 }
 

@@ -37,7 +37,7 @@ impl Handle {
             Handle::MoveX => "Move across the stage",
             Handle::MoveY => "Raise or lower",
             Handle::MoveZ => "Move up or downstage",
-            Handle::Turn => "Turn",
+            Handle::Turn => "Drag round to turn it left or right (Shift snaps)",
             Handle::Size(1, _) => "Push or pull the top",
             Handle::Size(0, _) => "Push or pull this side",
             Handle::Size(..) => "Push or pull this side (front to back)",
@@ -142,10 +142,43 @@ impl App {
         v
     }
 
+    /// The turning ring round the selected piece's foot, on screen.
+    pub fn turn_ring(&self, cm: &CamMats, port: &Port) -> Vec<Pos2> {
+        let Some(idx) = self.handled() else { return Vec::new() };
+        let p = &self.state().pieces[idx];
+        let (base, rot) = piece_world(p, &self.project.venue, &self.disp, &self.state().battens);
+        let [w, _, d] = p.size;
+        let ex = v3(1.0, 0.0, 0.0).rot_y(rot);
+        let ez = v3(0.0, 0.0, 1.0).rot_y(rot);
+        let r = (ex * (w * 0.5 + 0.35) + ez * (d * 0.5 + 0.35)).len();
+        (0..=64)
+            .filter_map(|i| {
+                let a = i as f32 / 64.0 * std::f32::consts::TAU;
+                port.project(cm, base + v3(a.cos() * r, 0.02, a.sin() * r))
+            })
+            .collect()
+    }
+
     /// Start dragging the handle under the mouse, if there is one.
     pub fn grab_handle(&self, cm: &CamMats, port: &Port, pos: Pos2) -> Option<Grab> {
         let idx = self.handled()?;
-        let spot = self.handle_spots(cm, port).into_iter().filter(|s| s.at.distance(pos) < 11.0).min_by(|a, b| a.at.distance(pos).total_cmp(&b.at.distance(pos)))?;
+        let spots = self.handle_spots(cm, port);
+        let near_ring = |pos: Pos2| {
+            let ring = self.turn_ring(cm, port);
+            ring.windows(2).any(|w| {
+                let (a, b) = (w[0], w[1]);
+                let ab = b - a;
+                let t = ((pos - a).dot(ab) / ab.length_sq().max(1e-3)).clamp(0.0, 1.0);
+                (a + ab * t).distance(pos) < 6.0
+            })
+        };
+        let spot = spots
+            .iter()
+            .filter(|s| s.at.distance(pos) < 11.0)
+            .min_by(|a, b| a.at.distance(pos).total_cmp(&b.at.distance(pos)))
+            .cloned()
+            // Anywhere on the ring turns it too.
+            .or_else(|| spots.iter().find(|s| s.handle == Handle::Turn && near_ring(pos)).cloned())?;
         let start = self.state().pieces[idx].clone();
         let (base, _) = piece_world(&start, &self.project.venue, &self.disp, &self.state().battens);
         let turn0 = port.floor(cm, pos, base.y).map(|h| (h - base).x.atan2((h - base).z)).unwrap_or(0.0);
@@ -178,7 +211,9 @@ impl App {
             Handle::Turn => {
                 let Some(h) = port.floor(cm, pos, g.base.y) else { return };
                 let a = (h - g.base).x.atan2((h - g.base).z);
-                self.state_mut().pieces[g.idx].rot = step(deg_wrap(g.start.rot + (a - g.turn0).to_degrees()), self.rot_step, snap);
+                // Shift (or Snap) turns in steps.
+                let shift = self.held_shift;
+                self.state_mut().pieces[g.idx].rot = step(deg_wrap(g.start.rot + (a - g.turn0).to_degrees()), self.rot_step, snap || shift);
             }
             Handle::Size(axis, sign) => {
                 let want = step(g.start.size[axis] + by, 0.05, snap).max(0.03);
@@ -195,6 +230,13 @@ impl App {
             Some(g) => Some(g.handle),
             None => mouse.and_then(|m| spots.iter().filter(|s| s.at.distance(m) < 11.0).min_by(|a, b| a.at.distance(m).total_cmp(&b.at.distance(m))).map(|s| s.handle)),
         };
+        // The turning ring.
+        let ring = self.turn_ring(cm, port);
+        if ring.len() > 2 {
+            let on = hot == Some(Handle::Turn);
+            let c = if on { Color32::from_rgb(255, 180, 60) } else { Handle::Turn.color().gamma_multiply(0.75) };
+            painter.add(egui::Shape::line(ring.clone(), Stroke::new(if on { 3.0 } else { 1.8 }, c)));
+        }
         for s in &spots {
             let on = hot == Some(s.handle);
             let c = if on { Color32::from_rgb(255, 180, 60) } else { s.handle.color() };
@@ -228,7 +270,10 @@ impl App {
                 Handle::Size(0, _) => format!("{} wide", f(p.size[0])),
                 Handle::Size(1, _) => format!("{} high", f(p.size[1])),
                 Handle::Size(..) => format!("{} deep", f(p.size[2])),
-                Handle::Turn => format!("{:.0}°", p.rot),
+                Handle::Turn => {
+                    let by = deg_wrap(p.rot - grab.map(|g| g.start.rot).unwrap_or(p.rot));
+                    format!("{:.0}°  ({:.0}° {})", p.rot, by.abs(), if by >= 0.0 { "left" } else { "right" })
+                }
                 Handle::MoveY => format!("{} off the floor", f(p.pos[1])),
                 Handle::MoveX => format!("{} across", f(p.pos[0])),
                 Handle::MoveZ => format!("{} upstage", f(-p.pos[2])),

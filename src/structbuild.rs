@@ -308,7 +308,7 @@ impl StageObject {
         }
         let open = u.open.clone();
         u.openings.retain(|o| !open.contains(&o.face));
-        let mut r = gen::Recipe { prompt: String::new(), name: String::new(), units: vec![u], spot: None };
+        let mut r = gen::Recipe { prompt: String::new(), name: String::new(), units: vec![u], spot: None, mirror: [false; 3] };
         r.fit();
         let mut v: Vec<Part> = gen::build(&r).iter().map(textobj::part).collect();
         // The finish of each side.
@@ -623,7 +623,7 @@ impl StageObject {
     }
 
     pub fn item(&self) -> LibItem {
-        LibItem { name: self.name.clone(), category: "Custom".into(), material: Material::PaintedWood, color: [206, 194, 166], parts: self.made().0, template: None, recipe: None, assembly: None, structure: Some(Box::new(self.clone())), roof: None, practical: None }
+        LibItem { name: self.name.clone(), category: "Custom".into(), material: Material::PaintedWood, color: [206, 194, 166], parts: self.made().0, template: None, recipe: None, assembly: None, structure: Some(Box::new(self.clone())), roof: None, practical: None, mirror: [false; 3] }
     }
 }
 

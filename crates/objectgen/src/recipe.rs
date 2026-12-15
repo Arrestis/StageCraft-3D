@@ -782,9 +782,13 @@ impl Unit {
     }
     /// A thing from the lexicon at its usual size.
     pub fn of_term(term: usize) -> Unit {
-        let mut r = Recipe { prompt: String::new(), name: String::new(), units: vec![crate::shape::make_unit(&crate::draft::DUnit::new(term), &mut Vec::new()).0], spot: None };
+        let mut r = Recipe { prompt: String::new(), name: String::new(), units: vec![crate::shape::make_unit(&crate::draft::DUnit::new(term), &mut Vec::new()).0], spot: None, mirror: [false; 3] };
         r.fit();
         r.units.remove(0)
+    }
+    /// Stairs that turn left or right as they climb.
+    pub fn has_turn(&self) -> bool {
+        matches!(self.base, Base::CurvedStairs | Base::SpiralStairs) || crate::build::natural_turn_left(&self.feature).is_some()
     }
     /// Has a number of treads that can be changed.
     pub fn has_treads(&self) -> bool {
@@ -901,6 +905,14 @@ pub struct Recipe {
     /// (+ = downstage).
     #[serde(default)]
     pub spot: Option<(i8, i8)>,
+    /// Mirrored left to right, upside down, front to back (x, y, z). Left/right and front/back
+    /// are built into the blocks; upside down is done by Stagecraft when it draws the piece.
+    #[serde(default, skip_serializing_if = "no_mirror")]
+    pub mirror: [bool; 3],
+}
+
+fn no_mirror(m: &[bool; 3]) -> bool {
+    !m.iter().any(|x| *x)
 }
 
 /// One line of the tool-steps preview.

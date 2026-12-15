@@ -59,7 +59,11 @@ pub const EXAMPLES: &[&str] = &[
 ];
 
 const STAIRS_FLATS: &[Row] = &[
-    ("curving left", &["curving right", "left-hand stairs", "right-hand stairs", "anticlockwise", "clockwise", "turning left"], "Which way curved stairs turn as you climb them", "curving left", "curved stairs curving left 2m tall"),
+    ("curving left", &["curve left", "turn left", "turning left", "left-hand stairs", "anticlockwise"], "Curve Left: climbing from the bottom step, the stairs bend to your left (anticlockwise from above). Curved, spiral, L-shaped, winder, switchback and helical stairs", "curving left", "curved stairs curving left 2m tall"),
+    ("curving right", &["curve right", "turn right", "turning right", "right-hand stairs", "clockwise"], "Curve Right: climbing, the stairs bend to your right (clockwise from above). The usual way", "curving right", "l shaped stairs 2.6m tall turning right"),
+    ("mirrored", &["mirror left", "mirror right", "flipped", "mirror image"], "Mirror it left to right: doors and hinges change sides, stairs turn the other way", "mirrored", "a wall 3m x 2.4m with a door on the left mirrored"),
+    ("mirrored front to back", &["flipped front to back"], "Mirror it front to back", "mirrored front to back", "a box 2m x 2m x 2m with a door in the front mirrored front to back"),
+    ("upside down", &["flipped vertically"], "Turn it upside down, still standing on the floor", "upside down", "an arch 2m wide and 3m tall upside down"),
     ("step height", &["riser height"], "How high each step is; the number of steps follows the height", "step height 18cm", "stairs 1m wide 1.08m high step height 18cm"),
     ("step length", &["tread depth"], "How deep each step is (curved stairs: along the middle of the flight)", "tread depth 28cm", "curved stairs 2m high tread depth 30cm"),
     ("banister", &["banisters", "balustrade", "turned balusters"], "Turned timber balusters with newel posts", "with banisters", "stairs 1m wide 1.2m high with banisters"),
@@ -186,7 +190,7 @@ pub fn categories() -> &'static [Category] {
             cat("Roofs & Buildings", "Roofs to put on top, and towers, tents and shelters.", things(Cat::Roofs)),
             cat("Fences & Features", "Fences, gates, fireplaces, fountains and trim.", things(Cat::Details)),
             cat("Openings & Roofs", "Cut openings into a box or a wall, and put a roof on it.", rows(OPENINGS)),
-            cat("Stairs, Hinged Flats & Set Dressing", "Turn curved stairs left or right, size the steps, add banisters; hinge flats so they open and shut; dress them with wallpaper and plants.", rows(STAIRS_FLATS)),
+            cat("Stairs, Hinged Flats & Set Dressing", "Turn curved stairs left or right, size the steps, add banisters; hinge flats so they open and shut; dress them with wallpaper and plants; mirror anything. On stage, turn any piece left or right with the yellow ring, Alt + drag or the ⟲ / ⟳ buttons, and mirror it from the Inspector.", rows(STAIRS_FLATS)),
             cat("Furniture & Props", "Things to sit on, eat at and hide in.", things(Cat::Furniture)),
             cat("Dimensions, Curves & Stage Directions", "Sizes in any unit, how far round, and where. With no unit, sizes are in metres (or feet, if you work in feet).", rows(SIZES)),
             cat("Materials", "What it's made of. Put these before what they describe: a red door, brick walls.", rows(MATERIALS)),

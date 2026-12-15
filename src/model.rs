@@ -1212,6 +1212,10 @@ pub enum PracticalKind {
     Rings,
 }
 
+fn no_mirror(m: &[bool; 3]) -> bool {
+    !m.iter().any(|x| *x)
+}
+
 fn solid() -> f32 {
     1.0
 }
@@ -1319,6 +1323,9 @@ pub struct LibItem {
     /// A lamp, bell or telephone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub practical: Option<Practical>,
+    /// Mirrored left to right, upside down, front to back (x, y, z).
+    #[serde(default, skip_serializing_if = "no_mirror")]
+    pub mirror: [bool; 3],
 }
 
 impl LibItem {
@@ -1402,6 +1409,9 @@ pub struct Piece {
     /// A pattern over everything in its main colour.
     #[serde(default, skip_serializing_if = "TexturePattern::is_plain")]
     pub pattern: TexturePattern,
+    /// Mirrored left to right, upside down, front to back (x, y, z).
+    #[serde(default, skip_serializing_if = "no_mirror")]
+    pub mirror: [bool; 3],
 }
 
 /// A flat joined to the edge of another flat by hinges (book flats, folding screens, a door

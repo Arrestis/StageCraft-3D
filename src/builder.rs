@@ -25,6 +25,7 @@ impl App {
             structure: None,
             roof: None,
             practical: None,
+            mirror: [false; 3],
         });
         self.builder = Some(Builder::new(item));
     }

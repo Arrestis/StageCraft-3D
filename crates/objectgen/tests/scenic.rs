@@ -296,7 +296,7 @@ fn every_kind_stands_up_to_every_setting() {
             u.openings = OpeningKind::ALL.iter().map(|o| Opening::new(*o, Face::Front)).collect();
             for style in Style::of(b).iter().chain([&Style::Plain]) {
                 u.style = *style;
-                let mut x = Recipe { prompt: String::new(), name: String::new(), units: vec![u.clone()], spot: None };
+                let mut x = Recipe { prompt: String::new(), name: String::new(), units: vec![u.clone()], spot: None, mirror: [false; 3] };
                 x.fit();
                 let n = build(&x).len();
                 sound(&format!("{b:?} {style:?} {k}"), &x);

@@ -42,7 +42,7 @@ mod vocab;
 
 pub use lex::lengths;
 pub use vocab::color_of as colour;
-pub use build::{bounds, build, Block, Paint, Swing, Tool};
+pub use build::{bounds, build, mirror_x, mirror_z, natural_turn_left, Block, Paint, Swing, Tool};
 pub use curves::{arc_box, arc_outline};
 pub use kinds::*;
 pub use parse::{parse, ParseOptions, Parsed};

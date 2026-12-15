@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.15.0 – 2026-12-16
+
+Stairs that turn the way you say, mirroring for everything, and turning pieces with the mouse.
+
+- **Curve Left and Curve Right, everywhere**: every turning stair stores its curve direction and
+  the generator follows it. Curve Left bends to your left as you climb (anticlockwise from above,
+  inner radius on your left); Curve Right bends to your right (clockwise, inner radius on your
+  right). This now also works for L-shaped, switchback, winder and helical stairs and the spiral
+  ramp, which used to turn only one way. Switching keeps the step height, step length, width,
+  sweep and railings. A clear Curve direction control in the recipe, in the Text to Object window
+  and the Inspector.
+- **Mirror anything**: Mirror left / right (X), Mirror front / back (Z) and Flip upside down (Y)
+  for any piece in the Inspector's new Turn & mirror section, plus a one-click ⇋ in the 3D view.
+  Pieces made from words are rebuilt as true mirror images (hinges change sides, spiral rails
+  climb the other way); stairs on their own just turn the other way with their railings swapped.
+  Other pieces are drawn mirrored with their faces turned and shading worked out again, so
+  nothing is inside out, and upside down stays on the floor. Saved with the scene, the project
+  and library pieces, and covered by undo. ⇋ Mirror in the Text to Object recipe too.
+- **Turn pieces left or right with the mouse**: a yellow ring round the selected piece's foot –
+  drag anywhere on it – or hold Alt and drag the piece left or right. A label shows the angle and
+  how far it has turned left or right; Shift snaps to the step.
+- **Rotate left (CCW) / Rotate right (CW)** buttons in the Inspector, with a step of 1°, 5°, 15°,
+  45°, 90° or any number, and ⟲ / ⟳ quick buttons at the top right of the 3D view.
+- **New words**: curve left, curve right, turn left, turn right, curving to the left, left curved
+  stairs; mirrored, mirror left, mirror right, flipped, mirror image, mirrored front to back,
+  upside down. In the Build Keywords guide and the manual's new chapter, Turning and mirroring any
+  piece.
+
 ## v0.14.0 – 2026-12-15
 
 Curved stairs that turn either way, hinged flats that open and close, set dressing, and building

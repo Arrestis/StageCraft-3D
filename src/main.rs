@@ -40,6 +40,7 @@ mod net;
 mod osc;
 mod mesh;
 mod mesh_scenic;
+mod mirror;
 mod model;
 mod panels;
 mod patch;

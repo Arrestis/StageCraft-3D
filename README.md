@@ -72,6 +72,9 @@ Free and open-source software under the GNU GPL v3.
   click, smoothly. Wallpapers (damask, floral, striped, brick veneer, wainscoting, plaster,
   peeling, scenic paint) and plants (potted plants, ivy, ferns, window boxes) dress flats, boxes
   and stairs.
+- **Turn and mirror any piece** – curved stairs curve left or right exactly as set (Curve Left =
+  anticlockwise as you climb, Curve Right = clockwise); mirror any piece left/right, front/back or
+  upside down; turn pieces with a ring handle, Alt + drag, or Rotate left / right buttons.
 - **Building plans** – a printable A3 PDF for each set piece: plan, front and side to scale,
   sizes, a cut list and suggested framing.
 - **Handles, undo and redo** – move, turn and push-pull the selected piece in the 3D view;

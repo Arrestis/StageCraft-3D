@@ -268,7 +268,54 @@ pub fn build(r: &Recipe) -> Vec<Block> {
     for b in out.iter_mut() {
         b.at[1] -= lo;
     }
+    if r.mirror[0] {
+        mirror_x(&mut out);
+    }
+    if r.mirror[2] {
+        mirror_z(&mut out);
+    }
     out
+}
+
+/// Mirror blocks left to right (across x = 0). Every block stays a block of its own kind:
+/// turns are reversed, hinges change sides, and spiral rails climb the other way round, so
+/// nothing ends up inside out.
+pub fn mirror_x(v: &mut [Block]) {
+    for b in v.iter_mut() {
+        b.at[0] = -b.at[0];
+        b.rot = -b.rot;
+        match b.tool {
+            Tool::Helix(i, s, t) => b.tool = Tool::Helix(i, -s, t),
+            // A branch leans to its own right; turned half round it leans the other way.
+            Tool::Limb(..) => b.rot += 180.0,
+            _ => {}
+        }
+        if let Some(s) = b.swing.as_mut() {
+            s.side = -s.side;
+            if let Some(p) = s.pivot.as_mut() {
+                p[0] = -p[0];
+            }
+        }
+    }
+}
+
+/// Mirror blocks front to back (across z = 0): left to right, then half a turn.
+pub fn mirror_z(v: &mut [Block]) {
+    mirror_x(v);
+    for b in v.iter_mut() {
+        b.at[0] = -b.at[0];
+        b.at[2] = -b.at[2];
+        b.rot += 180.0;
+    }
+}
+
+/// Named stairs that turn: does the drawing turn left as you climb (None = no turn)?
+pub fn natural_turn_left(feature: &str) -> Option<bool> {
+    match feature {
+        "l shaped stairs" | "switchback stairs" | "winder stairs" => Some(false),
+        "helical stairs" | "spiral ramp" => Some(true),
+        _ => None,
+    }
 }
 
 pub(crate) fn moved(b: &[Block], x: f32, y: f32, z: f32, rot: f32) -> Vec<Block> {
@@ -397,7 +444,13 @@ fn unit_blocks(u: &Unit) -> Vec<Block> {
         Base::Cabinet => v = furniture::cabinet(u),
         Base::Barrel => v = furniture::barrel(u),
         Base::Chest => v = furniture::chest(u),
-        Base::Scenic | Base::ScenicFlat | Base::ScenicRound => v = scenic::blocks(u),
+        Base::Scenic | Base::ScenicFlat | Base::ScenicRound => {
+            v = scenic::blocks(u);
+            // Named stairs turn the way they are set to, whichever way they were drawn.
+            if natural_turn_left(&u.feature).map(|l| l != u.turn_left).unwrap_or(false) {
+                mirror_x(&mut v);
+            }
+        }
     }
     if u.cornice && matches!(u.base, Base::Box | Base::Wall) {
         let mut k = blk(Tool::Box, [0.0, h - 0.14f32.min(h * 0.2), 0.0], [w + 0.1, 0.14f32.min(h * 0.2), d + 0.1]);

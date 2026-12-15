@@ -79,6 +79,10 @@ pub enum Flag {
     WindowBox,
     /// "dressed": wallpaper and plants.
     Dressed,
+    /// Mirrored left to right, upside down, front to back.
+    MirrorX,
+    MirrorY,
+    MirrorZ,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,6 +121,34 @@ pub enum K {
 
 /// Phrases of several words that mean one thing.
 pub const PHRASES: &[(&[&str], &str)] = &[
+    (&["curving", "to", "the", "left"], "leftturn"),
+    (&["curving", "to", "the", "right"], "rightturn"),
+    (&["curves", "to", "the", "left"], "leftturn"),
+    (&["curves", "to", "the", "right"], "rightturn"),
+    (&["turning", "to", "the", "left"], "leftturn"),
+    (&["turning", "to", "the", "right"], "rightturn"),
+    (&["turns", "to", "the", "left"], "leftturn"),
+    (&["turns", "to", "the", "right"], "rightturn"),
+    (&["left", "curved", "stairs"], "leftturn curved stairs"),
+    (&["right", "curved", "stairs"], "rightturn curved stairs"),
+    (&["left", "turning"], "leftturn"),
+    (&["right", "turning"], "rightturn"),
+    (&["left", "turn"], "leftturn"),
+    (&["right", "turn"], "rightturn"),
+    (&["mirror", "left"], "mirrored"),
+    (&["mirror", "right"], "mirrored"),
+    (&["mirror", "image"], "mirrored"),
+    (&["mirrored", "left", "to", "right"], "mirrored"),
+    (&["flipped", "left", "to", "right"], "mirrored"),
+    (&["mirror", "left", "to", "right"], "mirrored"),
+    (&["mirrored", "front", "to", "back"], "mirroredz"),
+    (&["flipped", "front", "to", "back"], "mirroredz"),
+    (&["mirror", "front", "to", "back"], "mirroredz"),
+    (&["mirror", "front", "back"], "mirroredz"),
+    (&["upside", "down"], "upsidedown"),
+    (&["flipped", "vertically"], "upsidedown"),
+    (&["mirrored", "vertically"], "upsidedown"),
+    (&["flipped", "upside", "down"], "upsidedown"),
     (&["curving", "left"], "leftturn"),
     (&["curving", "right"], "rightturn"),
     (&["curve", "left"], "leftturn"),
@@ -421,6 +453,9 @@ pub fn lookup(w: &str) -> Option<K> {
         "scenicpaint" | "spattered" | "scumbled" => K::Flag(Flag::Paper(Paper::Paint)),
         "windowbox" => K::Flag(Flag::WindowBox),
         "dressed" => K::Flag(Flag::Dressed),
+        "mirrored" | "mirror" | "flipped" | "reversed" | "mirrorimage" => K::Flag(Flag::MirrorX),
+        "mirroredz" => K::Flag(Flag::MirrorZ),
+        "upsidedown" | "inverted" => K::Flag(Flag::MirrorY),
         "small" | "little" | "tiny" | "mini" => K::Flag(Flag::Small),
         "big" | "large" | "huge" | "giant" | "grand" => K::Flag(Flag::Large),
         // Varieties

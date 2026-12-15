@@ -136,16 +136,51 @@ fn leaves_edit(ui: &mut Ui, o: &mut Opening, max: f32) -> bool {
     c
 }
 
+/// Which way stairs curve as you climb them.
+fn turn_edit(ui: &mut Ui, u: &mut Unit) -> bool {
+    let mut c = false;
+    ui.horizontal(|ui| {
+        ui.label("Curve direction");
+        c |= ui.selectable_value(&mut u.turn_left, true, "⟲ Left").on_hover_text("Curve Left: climbing from the bottom step, the stairs bend to your left (anticlockwise seen from above). The inside of the curve is on your left.").clicked();
+        c |= ui.selectable_value(&mut u.turn_left, false, "⟳ Right").on_hover_text("Curve Right: climbing from the bottom step, the stairs bend to your right (clockwise seen from above). The inside of the curve is on your right.").clicked();
+    });
+    ui.label(RichText::new(if u.turn_left { "   Climbing, it bends to the left: anticlockwise from above." } else { "   Climbing, it bends to the right: clockwise from above." }).size(11.0).color(GREY));
+    c
+}
+
+/// Mirror the whole object.
+fn mirror_edit(ui: &mut Ui, r: &mut Recipe) -> bool {
+    let mut c = false;
+    egui::CollapsingHeader::new("⇋ Mirror").id_salt("mirror").default_open(r.mirror.iter().any(|x| *x)).show(ui, |ui| {
+        let stairs = r.units.len() == 1 && r.units[0].has_turn();
+        ui.horizontal_wrapped(|ui| {
+            if stairs {
+                // Stairs on their own just turn the other way.
+                if ui.button("⇋ Mirror left / right").on_hover_text("Turns the stairs the other way, keeping their steps and railings").clicked() {
+                    let u = &mut r.units[0];
+                    u.turn_left = !u.turn_left;
+                    u.rail_side = match u.rail_side {
+                        RailSide::Left => RailSide::Right,
+                        RailSide::Right => RailSide::Left,
+                        s => s,
+                    };
+                    c = true;
+                }
+            } else {
+                c |= ui.checkbox(&mut r.mirror[0], "mirror left / right").on_hover_text("Doors and hinges change sides").changed();
+            }
+            c |= ui.checkbox(&mut r.mirror[2], "mirror front / back").changed();
+            c |= ui.checkbox(&mut r.mirror[1], "upside down").on_hover_text("Stays standing on the floor").changed();
+        });
+    });
+    c
+}
+
 /// Stairs: which way they turn, step sizes and railings.
 fn stairs_edit(ui: &mut Ui, u: &mut Unit, feet: bool) -> bool {
     let mut c = false;
-    let curved = matches!(u.base, Base::CurvedStairs | Base::SpiralStairs);
-    if curved {
-        ui.horizontal(|ui| {
-            ui.label("Turns");
-            c |= ui.selectable_value(&mut u.turn_left, true, "⟲ left").on_hover_text("Anticlockwise as you climb").clicked();
-            c |= ui.selectable_value(&mut u.turn_left, false, "⟳ right").on_hover_text("Clockwise as you climb").clicked();
-        });
+    if u.has_turn() {
+        c |= turn_edit(ui, u);
     }
     if u.base == Base::CurvedStairs {
         let mut inner = u.inner_radius();
@@ -459,6 +494,9 @@ pub fn unit_edit(ui: &mut Ui, u: &mut Unit, first: bool, feet: bool) -> (bool, b
     if u.has_treads() && !matches!(u.base, Base::Stairs | Base::CurvedStairs | Base::SpiralStairs) {
         c |= ui.add(egui::Slider::new(&mut u.treads, 1..=40).text("treads")).changed();
     }
+    if u.has_turn() && !matches!(u.base, Base::Stairs | Base::CurvedStairs | Base::SpiralStairs) {
+        c |= turn_edit(ui, u);
+    }
     c |= scenic_edit(ui, u, feet);
     c |= ui.add(egui::Slider::new(&mut u.count, 1..=12).text("how many")).changed();
     if u.base == Base::Box {
@@ -545,6 +583,7 @@ pub fn recipe_editor(ui: &mut Ui, r: &mut Recipe, feet: bool) -> bool {
         r.units.remove(i);
         c = true;
     }
+    c |= mirror_edit(ui, r);
     ui.horizontal(|ui| {
         ui.menu_button("+ Add a part", |ui| {
             for tag in Tag::ALL {

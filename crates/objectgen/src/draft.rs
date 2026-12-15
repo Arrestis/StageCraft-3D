@@ -144,6 +144,8 @@ pub struct DUnit {
     pub paper_side: Option<PaperSide>,
     pub window_boxes: bool,
     pub dressed: bool,
+    /// Mirrored left to right, upside down, front to back.
+    pub mirror: [bool; 3],
 }
 
 impl DUnit {
@@ -189,6 +191,7 @@ impl DUnit {
             paper_side: None,
             window_boxes: false,
             dressed: false,
+            mirror: [false; 3],
         }
     }
     /// Comes with a door and a roof unless told otherwise.
@@ -391,6 +394,9 @@ impl Draft {
             }
             Mod::Flag(Flag::WindowBox) => u.window_boxes = true,
             Mod::Flag(Flag::Dressed) => u.dressed = true,
+            Mod::Flag(Flag::MirrorX) => u.mirror[0] = true,
+            Mod::Flag(Flag::MirrorY) => u.mirror[1] = true,
+            Mod::Flag(Flag::MirrorZ) => u.mirror[2] = true,
             Mod::Flag(Flag::Cornice) => u.cornice = true,
             Mod::Flag(Flag::Small) => u.grow = u.grow.map(|x| x * 0.7),
             Mod::Flag(Flag::Large) => u.grow = u.grow.map(|x| x * 1.4),

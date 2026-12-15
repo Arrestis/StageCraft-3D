@@ -546,6 +546,9 @@ impl App {
                 hinge_list(ui, p);
             }
         }
+        if self.state().pieces.get(idx).map(|p| p.hinged_to.is_none()).unwrap_or(false) {
+            egui::CollapsingHeader::new("↻ Turn & mirror").id_salt("turnmirror").default_open(true).show(ui, |ui| self.turn_and_mirror_ui(ui, idx));
+        }
         self.hinge_section(ui, idx, now);
         {
             let p = &mut self.state_mut().pieces[idx];
@@ -573,13 +576,6 @@ impl App {
                             p.rot = deg_wrap(p.rot);
                         }
                     });
-                });
-                ui.horizontal(|ui| {
-                    for dd in [-15.0f32, -1.0, 1.0, 15.0, 90.0] {
-                        if ui.small_button(format!("{:+}°", dd)).clicked() {
-                            p.rot = deg_wrap(p.rot + dd);
-                        }
-                    }
                 });
                 if p.on_revolve {
                     ui.label(RichText::new(format!("On the revolve: currently facing {:.0}°", deg_wrap(wrot))).size(11.0).color(Color32::from_gray(150)));
@@ -660,7 +656,7 @@ impl App {
                 // Stretched pieces open as plain blocks, the size they are now.
                 let unstretched = (0..3).all(|i| (p.size[i] - p.base_size[i]).abs() < 1e-3);
                 let assembly = p.assembly.clone().filter(|_| unstretched);
-                let item = LibItem { name: p.name.clone(), category: "Custom".into(), material: p.material, color: p.color, parts: scaled_parts(&p), template: None, recipe: None, assembly, structure: None, roof: p.roof.clone(), practical: p.practical };
+                let item = LibItem { name: p.name.clone(), category: "Custom".into(), material: p.material, color: p.color, parts: scaled_parts(&p), template: None, recipe: None, assembly, structure: None, roof: p.roof.clone(), practical: p.practical, mirror: p.mirror };
                 self.builder = Some(Builder { editing_piece: Some(p.id), preview_on_stage: false, ..Builder::new(item) });
             }
             4 => {
@@ -670,7 +666,7 @@ impl App {
                 let template = if unstretched { p.template.clone() } else { None };
                 let recipe = if unstretched { p.recipe.clone() } else { None };
                 let category = if recipe.is_some() { crate::textobj::CATEGORY } else { "Custom" };
-                self.project.custom_library.push(LibItem { name: p.name.clone(), category: category.into(), material: p.material, color: p.color, parts: scaled_parts(&p), template, recipe, assembly: p.assembly.clone().filter(|_| unstretched), structure: p.structure.clone().filter(|_| unstretched), roof: p.roof.clone(), practical: p.practical });
+                self.project.custom_library.push(LibItem { name: p.name.clone(), category: category.into(), material: p.material, color: p.color, parts: scaled_parts(&p), template, recipe, assembly: p.assembly.clone().filter(|_| unstretched), structure: p.structure.clone().filter(|_| unstretched), roof: p.roof.clone(), practical: p.practical, mirror: p.mirror });
                 self.notify(format!("Saved '{}' to My custom pieces", p.name), now);
             }
             5 => self.edit_piece_words(idx),
