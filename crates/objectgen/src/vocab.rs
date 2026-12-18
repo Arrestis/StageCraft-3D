@@ -83,6 +83,11 @@ pub enum Flag {
     MirrorX,
     MirrorY,
     MirrorZ,
+    /// Grand piano lid: full stick, half stick, closed. No bench.
+    LidOpen,
+    LidHalf,
+    LidClosed,
+    NoBench,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -121,6 +126,25 @@ pub enum K {
 
 /// Phrases of several words that mean one thing.
 pub const PHRASES: &[(&[&str], &str)] = &[
+    (&["with", "the", "lid", "open"], "lidopen"),
+    (&["the", "lid", "open"], "lidopen"),
+    (&["lid", "open"], "lidopen"),
+    (&["open", "lid"], "lidopen"),
+    (&["full", "stick"], "lidopen"),
+    (&["with", "the", "lid", "at", "half", "stick"], "lidhalf"),
+    (&["the", "lid", "at", "half", "stick"], "lidhalf"),
+    (&["lid", "at", "half", "stick"], "lidhalf"),
+    (&["at", "half", "stick"], "lidhalf"),
+    (&["half", "stick"], "lidhalf"),
+    (&["with", "the", "lid", "closed"], "lidclosed"),
+    (&["the", "lid", "closed"], "lidclosed"),
+    (&["lid", "closed"], "lidclosed"),
+    (&["closed", "lid"], "lidclosed"),
+    (&["lid", "down"], "lidclosed"),
+    (&["and", "no", "bench"], "nobench"),
+    (&["no", "bench"], "nobench"),
+    (&["without", "a", "bench"], "nobench"),
+    (&["without", "bench"], "nobench"),
     (&["curving", "to", "the", "left"], "leftturn"),
     (&["curving", "to", "the", "right"], "rightturn"),
     (&["curves", "to", "the", "left"], "leftturn"),
@@ -455,6 +479,10 @@ pub fn lookup(w: &str) -> Option<K> {
         "dressed" => K::Flag(Flag::Dressed),
         "mirrored" | "mirror" | "flipped" | "reversed" | "mirrorimage" => K::Flag(Flag::MirrorX),
         "mirroredz" => K::Flag(Flag::MirrorZ),
+        "lidopen" => K::Flag(Flag::LidOpen),
+        "lidhalf" => K::Flag(Flag::LidHalf),
+        "lidclosed" => K::Flag(Flag::LidClosed),
+        "nobench" => K::Flag(Flag::NoBench),
         "upsidedown" | "inverted" => K::Flag(Flag::MirrorY),
         "small" | "little" | "tiny" | "mini" => K::Flag(Flag::Small),
         "big" | "large" | "huge" | "giant" | "grand" => K::Flag(Flag::Large),

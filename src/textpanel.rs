@@ -490,6 +490,31 @@ impl App {
                 }
             });
         }
+        // The lighting library, effects and pyro: added from the Lights tab, not typed.
+        let lib: Vec<&crate::fixtures::Model> = crate::fixtures::MODELS.iter().filter(|m| q.is_empty() || m.title().to_lowercase().contains(&q) || m.cat.label().to_lowercase().contains(&q)).collect();
+        if !lib.is_empty() {
+            let open = if q.is_empty() { None } else { Some(true) };
+            egui::CollapsingHeader::new(RichText::new("Lighting, Effects & Pyrotechnics (Lights tab)").strong()).id_salt(("kwlib", q.is_empty())).default_open(false).open(open).show(ui, |ui| {
+                let tone = grey(ui);
+                ui.label(RichText::new("Add these from the Lighting library in the Lights tab. Fresnels and PCs take barn doors (turn all four, trim each door); floods have per-cell colour and level; effects and pyro fire on lighting cues, with colours as listed and optional safety zones.").size(11.5).color(tone));
+                for cat in crate::fixtures::FixCat::ALL {
+                    let here: Vec<&&crate::fixtures::Model> = lib.iter().filter(|m| m.cat == cat).collect();
+                    if here.is_empty() {
+                        continue;
+                    }
+                    ui.label(RichText::new(format!("{} {}", cat.icon(), cat.label())).strong());
+                    for m in here {
+                        let colours = m.device.map(|d| d.colours().join(", ")).unwrap_or_default();
+                        let extra = match (m.barn, colours.is_empty()) {
+                            (true, _) => " · barn doors".to_string(),
+                            (_, false) => format!(" · {colours}"),
+                            _ => String::new(),
+                        };
+                        ui.add(egui::Label::new(RichText::new(format!("   {}{extra}", m.title())).size(12.0)).wrap());
+                    }
+                }
+            });
+        }
         if let Some(w) = insert {
             self.text.open = true;
             self.text.insert(w);

@@ -444,6 +444,7 @@ fn unit_blocks(u: &Unit) -> Vec<Block> {
         Base::Cabinet => v = furniture::cabinet(u),
         Base::Barrel => v = furniture::barrel(u),
         Base::Chest => v = furniture::chest(u),
+        Base::Piano => v = furniture::grand_piano(u),
         Base::Scenic | Base::ScenicFlat | Base::ScenicRound => {
             v = scenic::blocks(u);
             // Named stairs turn the way they are set to, whichever way they were drawn.

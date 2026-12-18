@@ -296,9 +296,76 @@ Turn & mirror in the Inspector mirrors any piece – flats, boxes, hinged flats 
 
 The ⇋ button at the top right of the 3D view mirrors left to right in one click.
 
+Right-click any set piece – in the 3D view or in the Scene outliner – for a menu with Mirror left / right, Flip upside down, Mirror front / back and Not mirrored (a tick shows what is on), Rotate left and Rotate right by the step, and Open / Close for pieces with doors or hinged flats. Right-click selects the piece too; dragging with the right button still moves the camera.
+
 Pieces made from words are rebuilt mirrored, part by part, so every hinge, spiral rail and curve is a real mirror image. Stairs on their own simply change direction: mirroring curved stairs curving right makes them curve left, with the railings swapped so they stay on the same side of the curve. Other pieces are drawn mirrored; when an odd number of mirrors is on, Stagecraft turns every face the other way round and works out its shading again, so nothing looks inside out or goes missing. Mirroring never moves a piece off the floor.
 
 The mirror settings are saved with the piece in the scene and in the project, kept when you save a piece to your library, and undone and redone like any other change. In the Text to Object recipe they are under ⇋ Mirror; in words say mirrored (or mirror left, mirror right, flipped, mirror image), mirrored front to back, or upside down.
+
+# Grand pianos, the lighting library, effects and pyrotechnics
+
+## Grand pianos
+
+Two grand pianos are in the Pieces library (Furniture), drawn to scale and standing on the stage floor in gloss black: the Baby grand piano (5 ft, 1.52 m long) and the Concert grand piano (9 ft, 2.74 m long). Each has its lid hinged along the straight side so it opens to the audience, a music desk, three pedals on a lyre, three legs and a matching bench at the keys. In Text to Object say baby grand piano, baby grand, concert grand piano, concert grand or grand piano (6 ft), and add with the lid open, with the lid at half stick, with the lid closed, or no bench.
+
+Select a piano and the Inspector has Lid: Closed, Half stick and Full stick buttons (and a slider); in the recipe there is also bench at the keys. Change the finish with the Finish buttons (Ebony, Mahogany, Walnut, Oak, White, Ivory).
+
+## The lighting library
+
+The Lights tab has a Lighting library in seven groups. Click a fixture, then where it goes (a bar, a boom, the floor, FOH…):
+
+- Follow Spots: 1.2kW and 2kW follow spots and a short-throw LED follow spot.
+- Profiles: 19°, 26°, 36° and 50° profiles (ellipsoidal spots), and 15–30° and 25–50° zooms.
+- Spotlights: Fresnels – 650W / 150W LED, 1.2kW / 250W LED and 2kW / 400W LED; PCs – 650W / 150W LED, 1.2kW / 250W LED and 2kW / 400W LED; PAR 16, PAR 38, PAR 56, PAR 64 and a Pinspot.
+- Floodlights: Cyclorama 4 x 500W / 100W LED, 4 x 1kW / 200W LED and 4 x 2kW / 400W LED; Ground Row in the same three sizes; Single Flood 1 x 500W / 100W LED, 1 x 1kW / 200W LED and 1 x 2kW / 400W LED; Batten Flood 4 x 500W / 100W LED, 4 x 1kW / 200W LED and 4 x 2kW / 400W LED. Each cell of a four-cell flood has its own level and colour (Cells in the Inspector) and lights the stage from its own place.
+- Practicals and Effects: a table lamp, standard lamp, chandelier and wall sconce (the lamp goes on the set and is patched into the plot), a neon sign, a strobe, a UV blacklight bar, a mirror ball with pinspot, an LED wash and moving head spots and beams.
+- Theatrical Effects: Silk Flames, Laser, Haze and Fog.
+- Pyrotechnics: every pyro device and non-pyro stage effect (below).
+
+Every fixture keeps its intensity, colour (gel or colour mixing), beam and DMX patch like any other light.
+
+## Barn doors on Fresnels and PCs
+
+Every Fresnel and PC comes with barn doors. In the Inspector, under Fixture › Barn doors:
+
+- Barn doors attached takes them off or puts them back (as they were).
+- turn all four rotates the whole set of doors together round the beam, 0° to 360°.
+- Top, Bottom, Left and Right door in hinge each door on its own, from 0° (open flat) to 90° (straight across the beam).
+- Open all, Reset (open and straight) and Shutter to a slot (top and bottom in).
+
+The doors are drawn on the front of the lantern, and both the beam and the light on stage are cut cleanly to them as you turn and trim. A lighting cue remembers each fixture's barn doors (with its focus) and glides to the cue's doors in the fade.
+
+## Theatrical effects
+
+- Silk Flames: silk flames on a fan, lit from inside, flickering. Choose the colour (Yellow/Orange, Red, Green, Blue, White) and the flame height.
+- Laser: a fan of sweeping beams towards its aim point in Red, Green, Blue, or RGB colour mixing. Beams show up best with haze.
+- Haze and Fog: the hazer and fogger; their level sets how thick it is, and haze brings out every beam.
+
+## Pyrotechnics and non-pyro stage effects
+
+Pyrotechnic devices, with their colours or effects:
+
+- Gerb: Silver, Gold.
+- Mine and Comet: Red, Green, Blue, Gold, Silver, Orange, Pink, Purple, Glitter.
+- Airburst (hung overhead): Silver, White, Glitter, Confetti, Smoke.
+- Flash Pot: White, Red, Green, Yellow.
+- Smoke Puff: White, Red, Green, Yellow, Blue, Purple, Black.
+- Coloured Cookies: Red, Yellow, Green, White, Grey.
+- Flame Projector and Fireball: Yellow/Orange, Red, Green, Blue, White.
+- Line Rocket (along a line to its aim point): White, Silver, Red, Green, Blue, Yellow, Orange, Purple, Pink.
+- Maroon, by size: Micro, Small, Medium, Large, Giant.
+- Squib, with or without Include Blood Pack.
+- Microdet.
+
+Non-pyro effects:
+
+- Cold Spark (non-pyro): White, Silver, Gold.
+- CO2 Jet (non-pyro): set its height and duration.
+- Confetti Cannon (non-pyro): Paper – Black, White, Red, Blue, Green, Yellow, Orange, Pink, Purple, Rainbow; or Metallic – Gold, Silver, Rose Gold, White, Black, Light Blue, Dark Blue, Teal, Green, Purple, Magenta, Red, Pink, Orange, Rainbow.
+
+Each device has a height and a duration in the Inspector. It plays whenever its level is up – put it in a lighting cue and press GO (Space) in the Show Player, or set its level in a scene – and ▶ Preview in the Inspector plays it once without changing anything. It plays in the 3D view and in the Live Stage window.
+
+Show safety zones round pyrotechnics (in the Lighting library and the Inspector) draws a dashed circle on the floor round each device, with its height envelope: red for pyrotechnics, amber for non-pyro effects. The sizes are a guide for planning only: pyrotechnics must be designed and fired by a licensed operator to local rules.
 
 # Build Keywords reference
 
@@ -703,6 +770,9 @@ Things to sit on, eat at and hide in.
 | curved bench | A bench bent round | a curved bench |
 | pew | A church pew | a pew |
 | sofa, couch, settee | A sofa | a sofa |
+| baby grand piano, baby grand | A 5 ft (1.52 m) grand piano with its bench; lid open, at half stick or closed | a baby grand piano with the lid at half stick |
+| concert grand piano, concert grand | A 9 ft (2.74 m) grand piano with its bench | a concert grand piano with the lid open |
+| grand piano, piano | A 6 ft (1.8 m) grand piano with its bench | a white grand piano with the lid closed and no bench |
 | bed | A bed with a headboard | a bed |
 | bookshelf, bookcase, shelving, shelves | Shelves of books | a bookshelf |
 | cabinet, cupboard, dresser | A cupboard with doors that open | a cabinet |
@@ -1125,6 +1195,7 @@ The Override Controls in the sidebar switch whole kinds of input or output off a
 - Enter in the Text to Object box – build it. Shift+Enter – a new line.
 - Arrow keys – nudge the selected piece. Page Up / Page Down – raise or lower it.
 - Q / E – turn the selected piece (hold Shift for 1 degree).
+- Right-click a piece – its menu: mirror, rotate left / right, open / close.
 - Alt + drag on a piece – turn it left or right (Shift snaps to the step). Dragging the yellow ring does the same.
 - Delete – remove the selected piece. Ctrl+D – duplicate it.
 - O – open or shut doors, lids and drawers. F – focus the view on the selection.

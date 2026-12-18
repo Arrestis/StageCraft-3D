@@ -378,3 +378,37 @@ fn a_chandelier_hangs_up_and_is_patched_and_a_sconce_goes_on_the_wall() {
         assert_eq!(s.app.state().lights.iter().filter(|l| l.kind == LightKind::Practical).count(), 1);
     }
 }
+
+#[test]
+fn right_click_on_a_piece_opens_its_menu_and_alt_drag_turns_it() {
+    let mut s = Sim::built();
+    s.app.sel = 0;
+    s.idle(2);
+    // Somewhere on the piece: the top of it, where its push-pull handle would be.
+    s.app.sel = crate::scene::OBJ_PIECE;
+    s.idle(2);
+    let at = s.spot(Handle::Size(1, 1.0)) + Vec2::new(0.0, 14.0);
+    s.app.sel = 0;
+    s.idle(2);
+    let press = |pressed| Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE };
+    s.frame(vec![Event::PointerMoved(at)]);
+    s.frame(vec![press(true)]);
+    s.frame(vec![press(false)]);
+    s.idle(2);
+    assert_eq!(s.app.menu_piece, Some(0), "the menu is for the piece clicked");
+    assert_eq!(s.app.sel, crate::scene::OBJ_PIECE, "and it is selected");
+    // The menu's mirror does what the Inspector's does.
+    let mut p = s.app.state().pieces[0].clone();
+    crate::mirror::mirror(&mut p, 0);
+    assert!(crate::mirror::is_mirrored(&p, 0));
+    // Alt + drag turns it, and only turns it.
+    let before = s.app.state().pieces[0].clone();
+    s.frame(vec![Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]);
+    s.idle(2);
+    s.mods = Modifiers::ALT;
+    s.drag(at, Vec2::new(90.0, 0.0));
+    s.mods = Modifiers::NONE;
+    let after = s.app.state().pieces[0].clone();
+    assert!(after.rot < before.rot - 20.0, "dragged right, turned right: {} then {}", before.rot, after.rot);
+    assert_eq!(after.pos, before.pos);
+}

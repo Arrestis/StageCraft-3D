@@ -238,7 +238,7 @@ impl App {
             }
             ui.separator();
             ui.label(
-                RichText::new("Drag: orbit · Right-drag: pan · Scroll: zoom · Drag a piece to move (Shift = height) · Arrows nudge · Q/E rotate · Del delete · Ctrl+D duplicate · Ctrl+Z undo · O open/shut doors · F focus")
+                RichText::new("Drag: orbit · Right-drag: pan · Right-click a piece: mirror / turn · Scroll: zoom · Drag a piece to move (Shift = height) · Arrows nudge · Q/E rotate · Del delete · Ctrl+D duplicate · Ctrl+Z undo · O open/shut doors · F focus")
                     .size(11.5)
                     .color(Color32::from_gray(150)),
             );
@@ -559,6 +559,7 @@ impl App {
         if ui.button("🔢 Number the plot (PS to OP)").on_hover_text("Names the bars FOH1… and LX1… out from the proscenium, and numbers every lantern from the furthest FOH on prompt side, across to OP, then upstage").clicked() {
             self.number_plot(now);
         }
+        self.library_section(ui, now);
         self.fixture_section(ui);
         self.follow_spot_section(ui, now);
         self.rig_section(ui);

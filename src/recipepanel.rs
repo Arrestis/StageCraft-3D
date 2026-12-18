@@ -450,6 +450,24 @@ fn scenic_edit(ui: &mut Ui, u: &mut Unit, feet: bool) -> bool {
     if u.base == Base::Wall {
         c |= hinge_edit(ui, u);
     }
+    if u.base == Base::Piano {
+        let now = if u.swing_deg < 0.0 { 38.0 } else { u.swing_deg };
+        ui.horizontal(|ui| {
+            ui.label("Lid");
+            for (txt, a) in [("Closed", 0.0f32), ("Half stick", 15.0), ("Full stick", 38.0)] {
+                if ui.selectable_label((now - a).abs() < 0.5, txt).clicked() {
+                    u.swing_deg = a;
+                    c = true;
+                }
+            }
+        });
+        let mut a = now;
+        if ui.add(egui::Slider::new(&mut a, 0.0..=45.0).suffix("°").fixed_decimals(0).text("lid open")).changed() {
+            u.swing_deg = a;
+            c = true;
+        }
+        c |= ui.checkbox(&mut u.bench, "bench at the keys").changed();
+    }
     if matches!(u.base, Base::Box | Base::Wall | Base::Stairs | Base::CurvedStairs | Base::SpiralStairs) {
         c |= dressing_edit(ui, u);
     }

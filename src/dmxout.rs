@@ -33,7 +33,7 @@ pub fn pan_tilt(pos: V3, target: V3) -> (f32, f32) {
 /// Write one fixture into its universe.
 pub fn put(u: &mut [u8; 512], l: &Light, pos: V3) {
     let a = l.dmx.address as usize;
-    let fp = l.kind.footprint() as usize;
+    let fp = l.footprint() as usize;
     if a == 0 || fp == 0 || a + fp - 1 > 512 {
         return;
     }
@@ -74,7 +74,7 @@ pub fn put(u: &mut [u8; 512], l: &Light, pos: V3) {
 pub fn universes(lights: &[Light], positions: &[V3]) -> Universes {
     let mut out = Universes::new();
     for (l, p) in lights.iter().zip(positions) {
-        if l.kind.footprint() == 0 || l.dmx.address == 0 {
+        if l.footprint() == 0 || l.dmx.address == 0 {
             continue;
         }
         put(out.entry(l.dmx.universe.max(1)).or_insert([0; 512]), l, *p);

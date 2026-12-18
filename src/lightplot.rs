@@ -131,7 +131,7 @@ pub fn number(st: &mut StageState, rig: &mut [RigItem]) {
         st.lights[i].dmx.channel = k as u32 + 1;
     }
     // Hazers and the like come after the lanterns.
-    let rest = st.lights.iter_mut().filter(|l| !l.kind.is_lantern() && l.kind.footprint() > 0);
+    let rest = st.lights.iter_mut().filter(|l| !l.kind.is_lantern() && l.footprint() > 0);
     for (k, l) in rest.enumerate() {
         l.dmx.channel = n + k as u32 + 1;
     }

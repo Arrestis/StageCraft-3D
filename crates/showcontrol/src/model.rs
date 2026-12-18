@@ -254,6 +254,9 @@ pub struct LightPose {
     pub fx: u8,
     #[serde(default)]
     pub prism: bool,
+    /// Barn doors: the ring's turn and the four doors (top, bottom, left, right), degrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub barn: Option<[f32; 5]>,
 }
 
 /// What a cue does. Serialised with a `type` tag next to the cue's own fields.

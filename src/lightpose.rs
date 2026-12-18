@@ -14,6 +14,12 @@ pub fn moves(k: LightKind) -> bool {
     matches!(k, LightKind::MovingSpot | LightKind::MovingBeam | LightKind::FollowSpot)
 }
 
+/// Lights whose cue remembers more than a level: movers and follow spots, and anything with
+/// barn doors on (the doors' turn and trim go in the cue).
+pub fn posed(l: &Light) -> bool {
+    moves(l.kind) || l.barn_on().is_some()
+}
+
 pub fn of(l: &Light) -> LightPose {
     LightPose {
         target: l.target,
@@ -24,17 +30,27 @@ pub fn of(l: &Light) -> LightPose {
         track: l.track,
         fx: LightFx::ALL.iter().position(|x| *x == l.fx).unwrap_or(0) as u8,
         prism: l.prism,
+        barn: l.barn_on().map(|b| [b.rot, b.doors[0], b.doors[1], b.doors[2], b.doors[3]]),
     }
 }
 pub fn set(l: &mut Light, p: &LightPose) {
     (l.target, l.beam_deg, l.edge, l.gobo, l.track, l.prism) = (p.target, p.beam, p.edge, p.gobo, p.track, p.prism);
     l.iris = Iris::ALL.get(p.iris as usize).map(|x| x.0).unwrap_or(Iris::Open);
     l.fx = LightFx::ALL.get(p.fx as usize).copied().unwrap_or(LightFx::None);
+    if let (Some(b), Some(n)) = (l.barn.as_mut(), p.barn) {
+        b.rot = n[0];
+        b.doors = [n[1], n[2], n[3], n[4]];
+    }
 }
 fn mix(a: &LightPose, b: &LightPose, x: f32) -> LightPose {
     let m = |p: f32, q: f32| p + (q - p) * x;
     // Gobos, irises and effects change at the start; everything else glides.
-    LightPose { target: [0, 1, 2].map(|i| m(a.target[i], b.target[i])), beam: m(a.beam, b.beam), edge: m(a.edge, b.edge), ..b.clone() }
+    // Barn doors glide too.
+    let barn = match (a.barn, b.barn) {
+        (Some(p), Some(q)) => Some([0, 1, 2, 3, 4].map(|i| m(p[i], q[i]))),
+        (_, q) => q,
+    };
+    LightPose { target: [0, 1, 2].map(|i| m(a.target[i], b.target[i])), beam: m(a.beam, b.beam), edge: m(a.edge, b.edge), barn, ..b.clone() }
 }
 
 /// Where the show has the movers.

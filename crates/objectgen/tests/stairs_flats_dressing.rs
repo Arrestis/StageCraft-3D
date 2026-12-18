@@ -288,3 +288,28 @@ fn mirroring_anything() {
         assert!(near(a.at[0], c.at[0], 1e-5) && near(a.rot.rem_euclid(360.0), c.rot.rem_euclid(360.0), 1e-3));
     }
 }
+
+#[test]
+fn grand_pianos_five_and_nine_feet_with_lids_and_benches() {
+    let lid = |x: &Recipe| build(x).iter().find(|k| k.swing.as_ref().map(|s| s.label == "Lid").unwrap_or(false)).map(|k| k.swing.as_ref().unwrap().open_deg).unwrap();
+    for (words, len) in [("a baby grand piano", 1.52), ("a concert grand piano", 2.74), ("a baby grand", 1.52), ("concert grand", 2.74)] {
+        let x = r(words);
+        let u = &x.units[0];
+        assert_eq!(u.base, Base::Piano, "{words}");
+        assert!(near(u.w, len, 1e-3), "{words}: {} long", u.w);
+        assert!(u.bench);
+        // The piano itself (without its bench) is that long, and stands on the floor.
+        let b: Vec<Block> = build(&x).into_iter().filter(|k| k.at[0] > -u.w * 0.5 - 0.01).collect();
+        let (lo, hi) = bounds(&b);
+        assert!(near(hi[0] - lo[0], len, 0.03), "{words}: {}", hi[0] - lo[0]);
+        assert!(lo[1].abs() < 1e-3);
+        assert!(near(lid(&x), 38.0, 1e-3), "full stick unless told");
+    }
+    assert!(near(lid(&r("a baby grand piano with the lid at half stick")), 15.0, 1e-3));
+    assert!(near(lid(&r("a concert grand piano with the lid closed")), 0.0, 1e-3));
+    let nb = r("a grand piano with no bench");
+    assert!(!nb.units[0].bench);
+    assert!(build(&nb).len() < build(&r("a grand piano")).len());
+    // "grand" alone still means big.
+    assert_ne!(r("a grand arch").units[0].base, Base::Piano);
+}

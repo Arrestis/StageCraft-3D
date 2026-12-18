@@ -122,7 +122,7 @@ impl App {
             .into_iter()
             .zip(lights.iter())
             .enumerate()
-            .map(|(n, ((i, c), l))| LightLevel { name: l.name.clone(), intensity: i, color: c, pose: crate::lightpose::moves(l.kind).then(|| poses.now(n).unwrap_or_else(|| crate::lightpose::of(l))) })
+            .map(|(n, ((i, c), l))| LightLevel { name: l.name.clone(), intensity: i, color: c, pose: crate::lightpose::posed(l).then(|| poses.now(n).unwrap_or_else(|| crate::lightpose::of(l))) })
             .collect()
     }
 

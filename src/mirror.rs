@@ -75,6 +75,51 @@ pub fn turn(p: &mut Piece, by: f32) {
     p.rot = wrap(p.rot + by);
 }
 
+/// The right-click menu of a set piece: mirror it, turn it, open or close it.
+pub fn piece_menu(ui: &mut Ui, p: &mut Piece, step: f32) {
+    ui.label(RichText::new(&p.name).strong());
+    if p.locked {
+        ui.label(RichText::new("🔒 Locked: unlock it in the Inspector to change it").size(11.0).color(Color32::from_gray(160)));
+        return;
+    }
+    ui.separator();
+    for (k, (label, tip, _)) in AXES.iter().enumerate() {
+        let on = is_mirrored(p, k);
+        let text = if on { format!("{label}  ✔") } else { label.to_string() };
+        if ui.button(text).on_hover_text(*tip).clicked() {
+            mirror(p, k);
+            ui.close();
+        }
+    }
+    if p.mirror.iter().any(|m| *m) || p.recipe.as_ref().map(|r| r.mirror.iter().any(|m| *m)).unwrap_or(false) {
+        if ui.button("↺ Not mirrored").on_hover_text("Undo every mirror on this piece").clicked() {
+            for k in 0..3 {
+                if is_mirrored(p, k) && !(k == 0 && p.recipe.as_ref().map(turning_stairs).unwrap_or(false)) {
+                    mirror(p, k);
+                }
+            }
+            ui.close();
+        }
+    }
+    ui.separator();
+    if ui.button(format!("⟲ Rotate left {step:.0}°")).clicked() {
+        turn(p, step);
+        ui.close();
+    }
+    if ui.button(format!("⟳ Rotate right {step:.0}°")).clicked() {
+        turn(p, -step);
+        ui.close();
+    }
+    if crate::library::has_moving_parts(p) {
+        ui.separator();
+        let txt = if crate::library::is_open(p) { "🚪 Close doors / flats" } else { "🚪 Open doors / flats" };
+        if ui.button(txt).clicked() {
+            crate::library::toggle_open(p);
+            ui.close();
+        }
+    }
+}
+
 impl App {
     /// Rotate Left / Right buttons with the step, and the three mirror buttons.
     pub fn turn_and_mirror_ui(&mut self, ui: &mut Ui, idx: usize) {

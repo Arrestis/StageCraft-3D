@@ -13,11 +13,11 @@ pub fn auto_patch(lights: &mut [Light]) {
     let mut next_ch = lights.iter().map(|l| l.dmx.channel).max().unwrap_or(0) + 1;
     let mut used: Vec<(u16, u16, u16)> = lights
         .iter()
-        .filter(|l| l.dmx.address > 0 && l.kind.footprint() > 0)
-        .map(|l| (l.dmx.universe, l.dmx.address, l.dmx.address + l.kind.footprint() - 1))
+        .filter(|l| l.dmx.address > 0 && l.footprint() > 0)
+        .map(|l| (l.dmx.universe, l.dmx.address, l.dmx.address + l.footprint() - 1))
         .collect();
     for l in lights.iter_mut() {
-        let fp = l.kind.footprint();
+        let fp = l.footprint();
         if l.dmx.channel == 0 && fp > 0 {
             l.dmx.channel = next_ch;
             next_ch += 1;
@@ -62,7 +62,7 @@ fn free_slot(used: &[(u16, u16, u16)], fp: u16) -> (u16, u16) {
 pub fn clashes(lights: &[Light]) -> Vec<usize> {
     let mut out = Vec::new();
     for (i, a) in lights.iter().enumerate() {
-        let fa = a.kind.footprint();
+        let fa = a.footprint();
         if fa == 0 || a.dmx.address == 0 {
             continue;
         }
@@ -73,7 +73,7 @@ pub fn clashes(lights: &[Light]) -> Vec<usize> {
             continue;
         }
         for (j, b) in lights.iter().enumerate() {
-            let fb = b.kind.footprint();
+            let fb = b.footprint();
             if i == j || fb == 0 || b.dmx.address == 0 || b.dmx.universe != a.dmx.universe {
                 continue;
             }
@@ -117,7 +117,7 @@ pub fn to_csv(lights: &[Light], battens: &[Batten], rig: &[RigItem], positions: 
     out.push_str("\r\n");
     for i in rows {
         let l = &lights[i];
-        let fp = l.kind.footprint();
+        let fp = l.footprint();
         let abs = if l.dmx.address > 0 { (l.dmx.universe as u32 - 1) * 512 + l.dmx.address as u32 } else { 0 };
         let p = positions.get(i).copied().unwrap_or([0.0; 3]);
         let cols = [

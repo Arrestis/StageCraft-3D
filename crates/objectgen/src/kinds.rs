@@ -71,6 +71,8 @@ pub enum Base {
     Cabinet,
     Barrel,
     Chest,
+    /// A grand piano: keys stage right, lid opening to the audience.
+    Piano,
     // Named architecture (the scenic module), by name: free-standing, thin or round
     Scenic,
     ScenicFlat,
@@ -104,7 +106,7 @@ impl Tag {
 
 impl Base {
     /// Shapes offered by "Add a part" and the recipe's lists.
-    pub const ALL: [Base; 56] = [
+    pub const ALL: [Base; 57] = [
         Base::Box,
         Base::Wall,
         Base::Arch,
@@ -161,6 +163,7 @@ impl Base {
         Base::Crate,
         Base::Barrel,
         Base::Chest,
+        Base::Piano,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -220,6 +223,7 @@ impl Base {
             Base::Cabinet => "Cabinet",
             Base::Barrel => "Barrel",
             Base::Chest => "Chest",
+            Base::Piano => "Grand piano",
             Base::Scenic | Base::ScenicFlat | Base::ScenicRound => "Architecture",
         }
     }
@@ -230,7 +234,7 @@ impl Base {
             Backdrop | Cyc | Curtain | Border | Batten => Tag::SoftGoods,
             Tree | Stump | Log | Bush | Hedge | Topiary | PottedPlant | Fern | Grass | Flowers | Vine | HangingFoliage | Rock | Cliff => Tag::Nature,
             Platform | Stairs | Ramp | Wagon | Balcony | Rail => Tag::Levels,
-            Table | Crate | Desk | Counter | Chair | Sofa | Bed | Shelves | Cabinet | Barrel | Chest => Tag::Furniture,
+            Table | Crate | Desk | Counter | Chair | Sofa | Bed | Shelves | Cabinet | Barrel | Chest | Piano => Tag::Furniture,
             Box | Wall | Column | Arch | Frame | Truss | Beam | Scenic | ScenicFlat | ScenicRound => Tag::Architecture,
         }
     }
@@ -501,6 +505,7 @@ pub fn default_size(b: Base) -> (f32, f32, f32) {
         Base::Cabinet => (1.0, 0.45, 1.1),
         Base::Barrel => (0.6, 0.6, 0.9),
         Base::Chest => (0.9, 0.5, 0.55),
+        Base::Piano => (1.8, 1.5, 1.0),
         Base::Scenic | Base::ScenicRound => (1.0, 1.0, 1.0),
         Base::ScenicFlat => (2.4, 0.2, 2.4),
     }
@@ -511,6 +516,7 @@ pub fn default_finish(b: Base) -> Finish {
     match b {
         Base::Platform | Base::CurvedPlatform | Base::Wagon | Base::Disc | Base::Ring | Base::Balcony => f(FinishKind::Painted, [84, 86, 92]),
         Base::Stairs | Base::Ramp | Base::Table | Base::Crate | Base::Frame | Base::CurvedStairs | Base::SpiralStairs | Base::Beam | Base::Rail | Base::Desk | Base::Counter | Base::Chair | Base::Bed | Base::Shelves | Base::Cabinet | Base::Barrel | Base::Chest => Finish::of(FinishKind::Wood),
+        Base::Piano => Finish { kind: FinishKind::Painted, color: [18, 18, 20] },
         Base::Column | Base::Arch | Base::Vault | Base::Dome | Base::Rotunda | Base::Rock | Base::Cliff => Finish::of(FinishKind::Stone),
         Base::Truss | Base::Batten => Finish::of(FinishKind::Steel),
         Base::Backdrop => f(FinishKind::Canvas, [196, 206, 214]),

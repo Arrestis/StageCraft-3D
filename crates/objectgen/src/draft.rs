@@ -146,6 +146,9 @@ pub struct DUnit {
     pub dressed: bool,
     /// Mirrored left to right, upside down, front to back.
     pub mirror: [bool; 3],
+    /// Grand piano lid angle, and no bench.
+    pub lid: Option<f32>,
+    pub no_bench: bool,
 }
 
 impl DUnit {
@@ -192,6 +195,8 @@ impl DUnit {
             window_boxes: false,
             dressed: false,
             mirror: [false; 3],
+            lid: None,
+            no_bench: false,
         }
     }
     /// Comes with a door and a roof unless told otherwise.
@@ -397,6 +402,10 @@ impl Draft {
             Mod::Flag(Flag::MirrorX) => u.mirror[0] = true,
             Mod::Flag(Flag::MirrorY) => u.mirror[1] = true,
             Mod::Flag(Flag::MirrorZ) => u.mirror[2] = true,
+            Mod::Flag(Flag::LidOpen) => u.lid = Some(38.0),
+            Mod::Flag(Flag::LidHalf) => u.lid = Some(15.0),
+            Mod::Flag(Flag::LidClosed) => u.lid = Some(0.0),
+            Mod::Flag(Flag::NoBench) => u.no_bench = true,
             Mod::Flag(Flag::Cornice) => u.cornice = true,
             Mod::Flag(Flag::Small) => u.grow = u.grow.map(|x| x * 0.7),
             Mod::Flag(Flag::Large) => u.grow = u.grow.map(|x| x * 1.4),

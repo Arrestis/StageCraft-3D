@@ -75,6 +75,11 @@ Free and open-source software under the GNU GPL v3.
 - **Turn and mirror any piece** – curved stairs curve left or right exactly as set (Curve Left =
   anticlockwise as you climb, Curve Right = clockwise); mirror any piece left/right, front/back or
   upside down; turn pieces with a ring handle, Alt + drag, or Rotate left / right buttons.
+- **Grand pianos and a full lighting library** – 5 ft and 9 ft grand pianos with lid states and
+  bench; Follow Spots, Profiles, Spotlights (Fresnels and PCs with rotating, trimmable barn doors,
+  PARs, pinspot), Floodlights (cyc, ground row, batten, single), Practicals and Effects; Theatrical
+  Effects (silk flames, lasers, haze, fog) and Pyrotechnics (gerbs to confetti cannons) that fire on
+  lighting cues, with safety zones.
 - **Building plans** – a printable A3 PDF for each set piece: plan, front and side to scale,
   sizes, a cut list and suggested framing.
 - **Handles, undo and redo** – move, turn and push-pull the selected piece in the 3D view;

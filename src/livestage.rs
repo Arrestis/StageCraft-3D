@@ -65,7 +65,7 @@ impl App {
         let scale = ppp * self.render_scale.min(if player { 0.7 } else { 0.85 });
         let (w, h) = (((rect.width() * scale) as usize).max(16), ((rect.height() * scale) as usize).max(16));
         let orbit = self.orbit_for(view.preset, rect.width() / rect.height().max(1.0));
-        let opts = BuildOpts { show_beams: view.beams, plan_view: orbit.ortho, work_mode: false, show_sightlines: false, show_labels: false, show_rigging: true, selected: 0, draft: None, feet: self.feet };
+        let opts = BuildOpts { show_beams: view.beams, plan_view: orbit.ortho, work_mode: false, show_sightlines: false, show_labels: false, show_rigging: true, selected: 0, draft: None, feet: self.feet, show_pyro_zones: false };
         let shown = self.shown_project();
         let pr = shown.as_ref().unwrap_or(&self.project);
         let house = pr.scenes[pr.current.min(pr.scenes.len() - 1)].state.house_lights;

@@ -401,3 +401,79 @@ pub(crate) fn stair_rails(u: &Unit) -> Vec<Block> {
     }
     v
 }
+
+/// A grand piano `u.w` long (keyboard to tail) and `u.d` wide, keys stage right and the straight
+/// side upstage so the lid opens to the audience. The lid stands open as far as `u.swing_deg`
+/// (below 0 = full stick, 38°; half stick is 15°; 0 is closed), with a music desk, three pedals
+/// on a lyre, three legs, and a bench at the keys if `u.bench`.
+pub(crate) fn grand_piano(u: &Unit) -> Vec<Block> {
+    let (len, w) = (u.w.max(1.0), u.d.max(0.9));
+    let case_f = u.finish;
+    let inside = Finish { kind: FinishKind::Wood, color: [150, 104, 44] };
+    let ivory = Finish { kind: FinishKind::Painted, color: [240, 238, 230] };
+    let ebony = Finish { kind: FinishKind::Painted, color: [22, 22, 24] };
+    let brass = Finish { kind: FinishKind::Metal, color: [196, 160, 84] };
+    let lid_deg = if u.swing_deg < 0.0 { 38.0 } else { u.swing_deg.min(45.0) };
+    let (leg, case, top) = (0.62, 0.3, 0.92);
+    let z0 = -w * 0.5;
+    let keybed = 0.32;
+    // How deep the case is from the keys (t = 0) to the tail (t = 1): straight upstage, curved
+    // round to the tail on the audience side.
+    let deep = |t: f32| if t < 0.35 { w } else { w * (1.0 - 0.55 * ((t - 0.35) / 0.65).powf(1.5)) };
+    let body = len - keybed;
+    let x_keys = -len * 0.5;
+    let mut v = Vec::new();
+    let n = 16;
+    for i in 0..n {
+        let t = (i as f32 + 0.5) / n as f32;
+        let x = x_keys + keybed + body * t;
+        let sl = body / n as f32 + 0.002;
+        let d = deep(t);
+        v.push(with(bx(x, leg, z0 + d * 0.5, sl, case, d), case_f));
+        v.push(with(bx(x, leg + case - 0.02, z0 + d * 0.5, sl, 0.015, (d - 0.08).max(0.05)), inside));
+        // The lid, hinged along the straight side upstage.
+        let mut l = with(bx(x, top - 0.005, z0 + d * 0.5, sl, 0.025, d + 0.02), case_f);
+        l.swing = Some(Swing { max_deg: 45.0, ..Swing::new(0, lid_deg, "Lid", Some([0.0, 0.0, -(d + 0.02) * 0.5])) });
+        v.push(l);
+    }
+    // The keyboard and its cheeks, facing stage right.
+    v.push(with(bx(x_keys + keybed * 0.5, leg, 0.0, keybed, 0.12, w), case_f));
+    for s in [-1.0, 1.0] {
+        v.push(with(bx(x_keys + keybed * 0.5, leg, s * (w * 0.5 - 0.04), keybed, 0.22, 0.08), case_f));
+    }
+    let kw = w - 0.2;
+    v.push(with(bx(x_keys + 0.09, leg + 0.12, 0.0, 0.15, 0.022, kw), ivory));
+    let black = 36;
+    for i in 0..black {
+        let z = -kw * 0.5 + kw * (i as f32 + 0.5) / black as f32;
+        // Two, then three, in each octave.
+        if matches!(i % 7, 2 | 6) {
+            continue;
+        }
+        v.push(with(bx(x_keys + 0.12, leg + 0.142, z, 0.09, 0.014, kw / black as f32 * 0.55), ebony));
+    }
+    // Fallboard open, and the music desk.
+    v.push(with(bx(x_keys + keybed - 0.04, leg + 0.12, 0.0, 0.02, 0.1, kw), case_f));
+    let mut desk = with(bx(x_keys + keybed + 0.06, top, 0.0, 0.025, 0.24, w * 0.45), case_f);
+    desk.rot = 0.0;
+    v.push(desk);
+    // Three legs, and the pedals on their lyre.
+    for (x, z) in [(x_keys + 0.2, w * 0.5 - 0.12), (x_keys + 0.2, -w * 0.5 + 0.12), (len * 0.5 - 0.3, z0 + 0.25)] {
+        v.push(with(blk(Tool::Taper(1.5), [x, 0.0, z], [0.14, leg, 0.14]), case_f));
+    }
+    v.push(with(bx(x_keys + 0.24, 0.05, 0.0, 0.05, leg - 0.05, 0.18), case_f));
+    v.push(with(bx(x_keys + 0.2, 0.02, 0.0, 0.06, 0.03, 0.3), case_f));
+    for z in [-0.08, 0.0, 0.08] {
+        v.push(with(bx(x_keys + 0.14, 0.06, z, 0.13, 0.015, 0.03), brass));
+    }
+    if u.bench {
+        // A bench at the keys, the player facing stage left.
+        let bxp = x_keys - 0.42;
+        v.push(with(bx(bxp, 0.42, 0.0, 0.38, 0.07, 0.78), case_f));
+        v.push(with(bx(bxp, 0.49, 0.0, 0.34, 0.03, 0.72), Finish { kind: FinishKind::Fabric, color: [40, 30, 30] }));
+        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            v.push(with(blk(Tool::Taper(0.8), [bxp + sx * 0.15, 0.0, sz * 0.34], [0.05, 0.42, 0.05]), case_f));
+        }
+    }
+    v
+}

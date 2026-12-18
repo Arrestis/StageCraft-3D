@@ -199,6 +199,20 @@ fn hinge_list(ui: &mut Ui, p: &mut Piece) {
                 }
             }
         }
+        // A piano's lid: closed, at half stick or on the full stick.
+        if names.iter().any(|x| x.0 == "Lid") && crate::library::pianos::is_piano(&p.name) {
+            ui.horizontal(|ui| {
+                ui.label("Lid");
+                for (txt, a) in [("Closed", 0.0f32), ("Half stick", 15.0), ("Full stick", 38.0)] {
+                    let on = names.iter().any(|x| x.0 == "Lid" && (x.1 - a).abs() < 0.5);
+                    if ui.selectable_label(on, txt).clicked() {
+                        for h in p.parts.iter_mut().filter_map(|q| q.hinge.as_mut()).filter(|h| h.label == "Lid") {
+                            h.open_deg = a.min(h.max_deg);
+                        }
+                    }
+                }
+            });
+        }
         for (n, mut val, max) in names {
             let drawer = p.parts.iter().any(|q| q.hinge.as_ref().map(|h| h.slide > 0.0 && h.label == n).unwrap_or(false));
             let mut changed = false;
@@ -268,6 +282,7 @@ impl App {
 
     fn outliner(&mut self, ui: &mut Ui) {
         let sel = self.sel;
+        let step = self.rot_step;
         let feet = self.feet;
         let mut pick = None;
         let warn_set: Vec<usize> = self.warnings.iter().map(|w| w.piece).collect();
@@ -281,9 +296,14 @@ impl App {
                     if warn_set.contains(&i) {
                         t = t.color(Color32::from_rgb(255, 130, 110));
                     }
-                    if ui.selectable_label(sel == OBJ_PIECE + i as u32, t).clicked() {
+                    let r = ui.selectable_label(sel == OBJ_PIECE + i as u32, t).on_hover_text("Right-click to mirror, turn or open it");
+                    if r.clicked() {
                         pick = Some(OBJ_PIECE + i as u32);
                     }
+                    if r.secondary_clicked() {
+                        pick = Some(OBJ_PIECE + i as u32);
+                    }
+                    r.context_menu(|ui| crate::mirror::piece_menu(ui, p, step));
                     if p.locked {
                         ui.label("🔒");
                     }
@@ -369,7 +389,11 @@ impl App {
         } else if kind == OBJ_BATTEN && idx < self.state().battens.len() {
             self.batten_inspector(ui, idx);
         } else if kind == OBJ_LIGHT && idx < self.state().lights.len() {
-            self.light_inspector(ui, idx);
+            // Library fixtures: barn doors, cells and effects first, where they can be seen.
+            self.fixture_extras(ui, idx, now);
+            if idx < self.state().lights.len() {
+                self.light_inspector(ui, idx);
+            }
         } else if kind == crate::rig::OBJ_RIG && idx < self.project.rig.len() {
             self.rig_inspector(ui, idx, now);
         } else if kind == OBJ_REVOLVE {

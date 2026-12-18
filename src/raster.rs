@@ -74,7 +74,13 @@ pub struct ShadeLight {
     pub bu: V3,
     pub bv: V3,
     pub tan_half: f32,
+    /// Barn doors: the ring's turn (degrees) and how far the beam reaches towards the top,
+    /// bottom, left and right door (beam units; `NO_BARN` = no doors).
+    pub barn: [f32; 5],
 }
+
+/// No barn doors.
+pub const NO_BARN: [f32; 5] = [0.0, 9.0, 9.0, 9.0, 9.0];
 
 /// How light or dark a painted pattern is at (u, v) metres across a surface.
 pub fn pattern(pat: u8, u: f32, v: f32) -> f32 {
@@ -871,6 +877,15 @@ pub fn render(geo: &Geo, cam: &Cam, st: &Settings, w: usize, h: usize, fb: &mut 
                         if l.gobo > 0 {
                             let k = 1.0 / (ca * l.tan_half);
                             spot *= gobo_mask(l.gobo, -ld.dot(l.bu) * k, -ld.dot(l.bv) * k);
+                        }
+                        if l.barn[1] < 8.0 || l.barn[2] < 8.0 || l.barn[3] < 8.0 || l.barn[4] < 8.0 {
+                            // Barn doors: shadow outside the doors, with a slightly soft edge.
+                            let k = 1.0 / (ca * l.tan_half);
+                            let (s, t) = (-ld.dot(l.bu) * k, -ld.dot(l.bv) * k);
+                            let (sn, cs) = l.barn[0].to_radians().sin_cos();
+                            let (u, v) = (s * cs + t * sn, -s * sn + t * cs);
+                            let edge = |x: f32| smoothstep(-0.05, 0.05, x);
+                            spot *= edge(v + l.barn[1]) * edge(l.barn[2] - v) * edge(u + l.barn[3]) * edge(l.barn[4] - u);
                         }
                         let att = 26.0 / (6.0 + d2);
                         let k = ndl * spot * att;

@@ -179,6 +179,14 @@ pub fn items() -> Vec<LibItem> {
     p.extend([cyl(0.0, 0.18, 0.0, 0.3, 0.04, 0.3), cyl(0.0, 0.22, 0.0, 0.05, 0.22, 0.05), cyl(0.0, 0.44, 0.0, 0.36, 0.03, 0.36), cyl(0.0, 0.47, 0.0, 0.34, 0.05, 0.34).c([70, 30, 34]).m(Material::Fabric)]);
     add("Round piano stool", tim, [104, 54, 38], p);
     v.extend(fittings());
+    // Built from their recipes, so the lid (closed, half stick, full stick) and the bench can be
+    // changed in the Inspector.
+    for (name, word) in [("Baby grand piano (5 ft)", "baby grand piano"), ("Concert grand piano (9 ft)", "concert grand piano")] {
+        use stagecraft_objectgen as gen;
+        let i = gen::lexicon::find(word).unwrap_or(0);
+        let r = gen::Recipe { prompt: String::new(), name: name.into(), units: vec![gen::Unit::of_term(i)], spot: None, mirror: [false; 3] };
+        v.push(LibItem { category: CAT.into(), ..crate::textobj::item(&r) });
+    }
     v
 }
 

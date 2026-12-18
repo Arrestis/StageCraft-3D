@@ -203,7 +203,7 @@ impl App {
                             });
                         }
                         ui.add(egui::Slider::new(&mut d.rate, 1..=44).text("frames / s"));
-                        let mut us: Vec<u16> = self.state().lights.iter().filter(|l| l.kind.footprint() > 0 && l.dmx.address > 0).map(|l| l.dmx.universe).collect();
+                        let mut us: Vec<u16> = self.state().lights.iter().filter(|l| l.footprint() > 0 && l.dmx.address > 0).map(|l| l.dmx.universe).collect();
                         us.sort_unstable();
                         us.dedup();
                         ui.label(RichText::new(format!("Universes from the Patch tab: {}", if us.is_empty() { "none patched yet".into() } else { us.iter().map(|u| u.to_string()).collect::<Vec<_>>().join(", ") })).size(11.0).color(Color32::from_gray(150)));

@@ -38,6 +38,8 @@ pub struct BuildOpts {
     pub selected: u32,
     pub draft: Option<Piece>,
     pub feet: bool,
+    /// Safety zones round pyrotechnics.
+    pub show_pyro_zones: bool,
 }
 
 pub struct Label {
@@ -306,7 +308,7 @@ fn practical_geo(g: &mut Geo, labels: &mut Vec<Label>, p: &Piece, k: Practical, 
             // More candles, more light.
             let k = on * 0.16 * (0.8 + 0.2 * n).min(2.4);
             colour.unwrap_or([1.0, 0.77, 0.47]).map(|c| c * k)
-        }, gobo: 0, bu: v3(1.0, 0.0, 0.0), bv: v3(0.0, 0.0, 1.0), tan_half: 1.0 }),
+        }, gobo: 0, bu: v3(1.0, 0.0, 0.0), bv: v3(0.0, 0.0, 1.0), tan_half: 1.0, barn: crate::raster::NO_BARN }),
         PracticalKind::Rings => labels.push(Label { pos: pos + v3(0.0, 0.3, 0.0), text: "🔔 ringing".into(), color: Color32::from_rgb(255, 220, 120) }),
     }
 }
@@ -330,7 +332,7 @@ fn structure_lights(g: &mut Geo, p: &Piece, st: &crate::compound::StageObject, b
         let pos = base + v3(l.at[0] - c[0], l.at[1] - c[1], l.at[2] - c[2]).rot_y(rot);
         // A bulb shines every way.
         let k = l.level * 0.35;
-        g.lights.push(ShadeLight { pos, dir: v3(0.0, -1.0, 0.0), cos_outer: -1.1, cos_inner: -1.0, color: l.color.map(|x| x * k), gobo: 0, bu: v3(1.0, 0.0, 0.0), bv: v3(0.0, 0.0, 1.0), tan_half: 1.0 });
+        g.lights.push(ShadeLight { pos, dir: v3(0.0, -1.0, 0.0), cos_outer: -1.1, cos_inner: -1.0, color: l.color.map(|x| x * k), gobo: 0, bu: v3(1.0, 0.0, 0.0), bv: v3(0.0, 0.0, 1.0), tan_half: 1.0, barn: crate::raster::NO_BARN });
     }
 }
 
@@ -1081,6 +1083,23 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
         let target = V3::from_arr(l.target);
         let dir = (target - pos).norm();
         let obj = OBJ_LIGHT + li as u32;
+        let mdl = crate::fixtures::of(l);
+        let fx_t = crate::lightplot::clock();
+        // Theatrical effects and pyrotechnics draw (and play) themselves.
+        if l.kind.is_effect() {
+            crate::fxdraw::effect(&mut g, l, li, pos, target, obj, o.work_mode, fx_t, o.show_pyro_zones, v.deck_y(pos.z));
+            if o.selected == obj && o.show_labels {
+                labels.push(Label { pos, text: l.name.clone(), color: Color32::from_rgb(255, 210, 120) });
+            }
+            continue;
+        }
+        if matches!(l.kind, LightKind::Neon | LightKind::Strobe | LightKind::Blacklight | LightKind::MirrorBall) {
+            crate::fxdraw::practical_fx(&mut g, l, pos, dir, obj, o.work_mode, fx_t, body_m);
+            if o.selected == obj && o.show_labels {
+                labels.push(Label { pos, text: l.name.clone(), color: Color32::from_rgb(255, 210, 120) });
+            }
+            continue;
+        }
         let lit = l.intensity > 0.01 && l.kind.emits_light();
         let lc = [
             (l.color[0] * 255.0) as u8,
@@ -1110,18 +1129,32 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
                 tube(&mut g, pos - dir * 0.08, pos + dir * 0.12, 0.18, 12, body_m, obj, Some(lens_m));
             }
             k if !k.is_lantern() => gear_geo(&mut g, l, pos, dir, obj, o.work_mode),
+            _ if matches!(mdl.map(|m| m.body), Some(crate::fixtures::Body::Cells(..))) => {
+                if let Some(crate::fixtures::Body::Cells(w, h, dp)) = mdl.map(|m| m.body) {
+                    let half = (l.beam_deg * 0.5).to_radians();
+                    crate::fxdraw::cells_flood(&mut g, l, pos, dir, (w, h, dp), mdl.map(|m| m.cells).unwrap_or(1), body_m, obj, lit, o.work_mode, half);
+                }
+            }
             _ => {
-                let len = match l.kind {
-                    LightKind::FollowSpot => 1.0,
-                    LightKind::Profile => 0.55,
-                    LightKind::Flood => 0.3,
-                    _ => 0.35,
-                };
-                let rad = match l.kind {
-                    LightKind::Flood => 0.2,
-                    _ => 0.13,
+                let (len, rad) = match mdl.map(|m| m.body) {
+                    Some(crate::fixtures::Body::Tube(len, rad)) => (len, rad),
+                    _ => (
+                        match l.kind {
+                            LightKind::FollowSpot => 1.0,
+                            LightKind::Profile => 0.55,
+                            LightKind::Flood => 0.3,
+                            _ => 0.35,
+                        },
+                        match l.kind {
+                            LightKind::Flood => 0.2,
+                            _ => 0.13,
+                        },
+                    ),
                 };
                 tube(&mut g, pos - dir * (len * 0.3), pos + dir * (len * 0.7), rad, 8, body_m, obj, Some(lens_m));
+                if let Some(b) = l.barn_on() {
+                    crate::fxdraw::barn_doors(&mut g, pos + dir * (len * 0.7), dir, rad, b, body_m, obj);
+                }
             }
         }
         if let LightMount::Fixed { pos: fp, position_name } = &l.mount {
@@ -1171,23 +1204,28 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
                 labels.push(Label { pos, text: l.name.clone(), color: Color32::from_rgb(255, 210, 120) });
             }
         }
+        // Multi-cell floods light the stage cell by cell (above).
+        let cells_lit = matches!(mdl.map(|m| m.body), Some(crate::fixtures::Body::Cells(..)));
         if lit {
             let half = (l.beam_deg * 0.5).to_radians();
             let softness = 0.1 + 0.88 * l.edge_now();
             let k = l.intensity * if l.kind == LightKind::MovingBeam { 4.0 } else { 2.4 };
             let bu = dir.cross(if dir.y.abs() < 0.9 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }).norm();
             let bv = dir.cross(bu).norm();
-            g.lights.push(ShadeLight {
-                pos,
-                dir,
-                cos_outer: half.cos(),
-                cos_inner: (half * softness).cos(),
-                color: [l.color[0] * k, l.color[1] * k, l.color[2] * k],
-                gobo: if l.kind.takes_gobo() { l.gobo + if l.prism && l.kind == LightKind::MovingSpot { 100 } else { 0 } } else { 0 },
-                bu,
-                bv,
-                tan_half: half.tan().max(1e-3),
-            });
+            if !cells_lit {
+                g.lights.push(ShadeLight {
+                    pos,
+                    dir,
+                    cos_outer: half.cos(),
+                    cos_inner: (half * softness).cos(),
+                    color: [l.color[0] * k, l.color[1] * k, l.color[2] * k],
+                    gobo: if l.kind.takes_gobo() { l.gobo + if l.prism && l.kind == LightKind::MovingSpot { 100 } else { 0 } } else { 0 },
+                    bu,
+                    bv,
+                    tan_half: half.tan().max(1e-3),
+                    barn: crate::fxdraw::barn_numbers(l.barn_on()),
+                });
+            }
             if o.show_beams {
                 // Beam length: to the target, then a bit further.
                 let len = ((target - pos).len() * 1.15).min(30.0);
@@ -1197,11 +1235,14 @@ pub fn build(pr: &Project, d: &Display, o: &BuildOpts) -> (Geo, Vec<Label>) {
                 let end = pos + dir * len;
                 let n = 20;
                 let col = [l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity];
+                // Barn doors cut the cone back to the doors.
+                let barn = l.barn_on();
+                let n = if barn.is_some() { 48 } else { n };
                 for kk in 0..n {
-                    let t0 = kk as f32 / n as f32 * std::f32::consts::TAU;
-                    let t1 = (kk + 1) as f32 / n as f32 * std::f32::consts::TAU;
-                    let a = end + u * (r * t0.cos()) + w * (r * t0.sin());
-                    let bpt = end + u * (r * t1.cos()) + w * (r * t1.sin());
+                    let (s0, t0) = crate::fxdraw::beam_edge(barn, kk, n);
+                    let (s1, t1) = crate::fxdraw::beam_edge(barn, kk + 1, n);
+                    let a = end + u * (r * s0) + w * (r * t0);
+                    let bpt = end + u * (r * s1) + w * (r * t1);
                     let nrm = (a - pos).cross(bpt - pos).norm();
                     g.beams.push(BeamTri { p: [pos, a, bpt], w: [1.0, 0.18, 0.18], n: nrm, color: col });
                 }

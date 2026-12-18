@@ -661,6 +661,9 @@ pub struct Unit {
     /// Wallpaper and plants.
     #[serde(default, skip_serializing_if = "Dressing::is_bare")]
     pub dressing: Dressing,
+    /// Grand pianos: a bench at the keys.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bench: bool,
 }
 
 fn is_zero(x: &f32) -> bool {
@@ -741,6 +744,7 @@ impl Unit {
             swing_deg: -1.0,
             swing_in: false,
             dressing: Dressing::default(),
+            bench: base == Base::Piano,
         }
     }
     /// How far its flats stand open, degrees.

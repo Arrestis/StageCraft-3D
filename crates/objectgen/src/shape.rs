@@ -209,6 +209,12 @@ pub fn make_unit(d: &DUnit, notes: &mut Vec<String>) -> (Unit, Option<f32>) {
         };
     }
     u.swing_in = d.swing_in.unwrap_or(false);
+    if base == Base::Piano {
+        if let Some(a) = d.lid {
+            u.swing_deg = a;
+        }
+        u.bench = !d.no_bench;
+    }
     if d.ajar && u.hinge != HingeEdge::None {
         u.swing_deg = if u.hinge == HingeEdge::Centre { 120.0 } else { 60.0 };
     }

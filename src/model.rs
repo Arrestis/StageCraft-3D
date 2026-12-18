@@ -456,6 +456,16 @@ pub enum LightKind {
     Monitor,
     Microphone,
     MicBoom,
+    /// Practicals and effects lighting.
+    Neon,
+    Strobe,
+    Blacklight,
+    MirrorBall,
+    /// Theatrical effects.
+    Laser,
+    SilkFlames,
+    /// A pyrotechnic or non-pyro stage effect device (which one is in `Light.effect`).
+    Pyro,
 }
 
 impl LightKind {
@@ -482,6 +492,13 @@ impl LightKind {
             LightKind::Monitor => ("Foldback wedge", "Foldback", 90.0, 0),
             LightKind::Microphone => ("Microphone on a straight stand", "Mic stand", 30.0, 0),
             LightKind::MicBoom => ("Microphone on a boom stand", "Mic boom stand", 30.0, 0),
+            LightKind::Neon => ("Neon sign", "Neon", 120.0, 1),
+            LightKind::Strobe => ("Strobe", "Strobe", 90.0, 2),
+            LightKind::Blacklight => ("UV blacklight", "UV", 100.0, 1),
+            LightKind::MirrorBall => ("Mirror ball with pinspot", "Mirror ball", 6.0, 1),
+            LightKind::Laser => ("Laser", "Laser", 30.0, 4),
+            LightKind::SilkFlames => ("Silk flames", "Silk flames", 30.0, 1),
+            LightKind::Pyro => ("Pyrotechnic / stage effect", "Pyro", 30.0, 1),
         }
     }
     pub fn label(self) -> &'static str {
@@ -501,7 +518,11 @@ impl LightKind {
     /// A light, rather than haze, sound or other equipment.
     pub fn is_lantern(self) -> bool {
         use LightKind::*;
-        matches!(self, Profile | Fresnel | Pc | Par | Flood | LedWash | MovingSpot | MovingBeam | FollowSpot | Practical)
+        matches!(self, Profile | Fresnel | Pc | Par | Flood | LedWash | MovingSpot | MovingBeam | FollowSpot | Practical | Neon | Strobe | Blacklight | MirrorBall)
+    }
+    /// Effects and pyrotechnics that are fired on a cue.
+    pub fn is_effect(self) -> bool {
+        matches!(self, LightKind::Laser | LightKind::SilkFlames | LightKind::Pyro)
     }
     /// Gives out light (a beam and a pool on the stage).
     pub fn emits_light(self) -> bool {
@@ -708,6 +729,18 @@ pub struct Light {
     /// How many are piled up (speakers).
     #[serde(default = "one")]
     pub stack: u8,
+    /// The lighting library model it is (`fixtures::MODELS`; empty = a plain fixture of its kind).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub model: String,
+    /// Barn doors (Fresnels and PCs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub barn: Option<crate::fixtures::Barn>,
+    /// Multi-cell floods: each cell's level and colour.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cells: Vec<crate::fixtures::Cell>,
+    /// Theatrical effects and pyrotechnics: the device and how it is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<crate::fixtures::Effect>,
 }
 
 fn usual_edge() -> f32 {
@@ -718,6 +751,14 @@ fn one() -> u8 {
 }
 
 impl Light {
+    /// DMX channels it uses: its library model's, or its kind's.
+    pub fn footprint(&self) -> u16 {
+        crate::fixtures::of(self).map(|m| m.dmx).unwrap_or(self.kind.footprint())
+    }
+    /// Barn doors that are on.
+    pub fn barn_on(&self) -> Option<&crate::fixtures::Barn> {
+        self.barn.as_ref().filter(|b| b.on())
+    }
     /// How hard its edge is.
     pub fn edge_now(&self) -> f32 {
         if self.edge >= 0.0 {
@@ -755,6 +796,10 @@ impl Default for Light {
             prism: false,
             piece: None,
             stack: 1,
+            model: String::new(),
+            barn: None,
+            cells: Vec::new(),
+            effect: None,
         }
     }
 }

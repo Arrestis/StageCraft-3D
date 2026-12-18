@@ -165,6 +165,12 @@ pub struct App {
     pub snap: bool,
     pub snap_step: f32,
     pub rot_step: f32,
+    /// Show safety zones round pyrotechnics.
+    pub show_pyro_zones: bool,
+    /// Effects being previewed from the Inspector: light index and when the preview ends.
+    pub fx_preview: Vec<(usize, f64)>,
+    /// The set piece whose right-click menu is open.
+    pub menu_piece: Option<usize>,
     /// Shift is held (for snapping while turning).
     pub held_shift: bool,
     pub show_warnings: bool,
@@ -280,6 +286,9 @@ impl App {
             snap_step: 0.25,
             rot_step: 15.0,
             held_shift: false,
+            menu_piece: None,
+            show_pyro_zones: true,
+            fx_preview: Vec::new(),
             show_warnings: true,
             show_labels: true,
             show_grid: true,
@@ -574,6 +583,40 @@ impl App {
                         let i = (app.sel & !OBJ_MASK) as usize;
                         if app.sel & OBJ_MASK == OBJ_PIECE && i < app.state().pieces.len() {
                             crate::library::toggle_open(&mut app.state_mut().pieces[i]);
+                        }
+                    }
+                    // fixture=<library key>: hang one (first place it can go, or the floor) and select it.
+                    "fixture" => {
+                        if let Some(m) = crate::fixtures::find(val) {
+                            let l = crate::fixtures::light(m, 1);
+                            let h = if l.kind.is_effect() { crate::rigpanel::Hang::Floor } else { app.hang_places().into_iter().map(|x| x.1).next().unwrap_or(crate::rigpanel::Hang::Floor) };
+                            app.hang_fixture(l, h);
+                        }
+                    }
+                    // level=<0..1>: the selected light's level. door=<i>:<deg>, barnrot=<deg>.
+                    "level" | "door" | "barnrot" | "colour" => {
+                        let i = (app.sel & !OBJ_MASK) as usize;
+                        if app.sel & OBJ_MASK == OBJ_LIGHT && i < app.state().lights.len() {
+                            let l = &mut app.state_mut().lights[i];
+                            match k {
+                                "level" => l.intensity = val.parse().unwrap_or(1.0),
+                                "colour" => {
+                                    if let Some(e) = l.effect.as_mut() {
+                                        e.colour = val.replace('_', " ");
+                                    }
+                                }
+                                "barnrot" => {
+                                    if let Some(b) = l.barn.as_mut() {
+                                        b.rot = val.parse().unwrap_or(0.0);
+                                    }
+                                }
+                                _ => {
+                                    let (d, a) = val.split_once(':').unwrap_or(("0", "60"));
+                                    if let Some(b) = l.barn.as_mut() {
+                                        b.doors[d.parse::<usize>().unwrap_or(0).min(3)] = a.parse().unwrap_or(60.0);
+                                    }
+                                }
+                            }
                         }
                     }
                     // mirror=x|y|z: mirror the selected piece.
@@ -945,6 +988,10 @@ impl App {
         }
         if self.step_swings(dt) {
             ctx.request_repaint();
+        }
+        // Flames, sparks, strobes and smoke move by themselves.
+        if self.fx_running(now) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(33));
         }
         if let Some(goal) = self.orbit_goal {
             let t = (dt * 6.0).min(1.0);
@@ -1702,7 +1749,25 @@ impl App {
             }
         }
         if resp.secondary_clicked() {
+            // Right-click on a set piece: select it and open its menu (mirror, turn, open).
             self.sel = 0;
+            self.menu_piece = None;
+            if let Some(pos) = resp.interact_pointer_pos() {
+                let (bx, by) = to_buf(pos);
+                let picked = if self.fb.w == bw && self.fb.h == bh { self.fb.pick(bx as usize, by as usize) } else { 0 };
+                let i = (picked & !OBJ_MASK) as usize;
+                if !self.show_rt.show_mode && picked & OBJ_MASK == OBJ_PIECE && i < self.state().pieces.len() {
+                    self.sel = picked;
+                    self.menu_piece = Some(i);
+                }
+            }
+        }
+        if self.menu_piece.is_some() {
+            let step = self.rot_step;
+            resp.context_menu(|ui| match self.menu_piece {
+                Some(i) if i < self.state().pieces.len() => crate::mirror::piece_menu(ui, &mut self.state_mut().pieces[i], step),
+                _ => ui.close(),
+            });
         }
 
         // ---- render ----
@@ -1719,6 +1784,7 @@ impl App {
             selected: self.sel,
             draft: None,
             feet: self.feet,
+            show_pyro_zones: self.show_pyro_zones,
         };
         if let Some(b) = &self.builder {
             if b.preview_on_stage && !b.item.parts.is_empty() {
@@ -1727,6 +1793,10 @@ impl App {
             }
         }
         let mut shown = self.shown_project();
+        if !self.fx_preview.is_empty() {
+            let p = shown.get_or_insert_with(|| self.project.clone());
+            self.apply_fx_preview(p);
+        }
         if self.swings_moving() {
             // Doors and flats part way open or shut.
             let p = shown.get_or_insert_with(|| self.project.clone());

@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.16.0 – 2026-12-18
+
+Grand pianos, a reorganised lighting library with barn doors, theatrical effects and
+pyrotechnics, and a right-click menu for set pieces.
+
+- **Grand pianos**: a Baby grand (5 ft, 1.52 m) and a Concert grand (9 ft, 2.74 m) in the Pieces
+  library and in Text to Object ("baby grand", "concert grand", "grand piano"), gloss black, with
+  a music desk, pedals and a matching bench, and a lid that is Closed, at Half stick or on the Full
+  stick (buttons in the Inspector; "with the lid at half stick", "no bench").
+- **Lighting library** in seven groups in the Lights tab: Follow Spots, Profiles (19°, 26°, 36°,
+  50° and zooms), Spotlights (650W / 150W LED, 1.2kW / 250W LED and 2kW / 400W LED Fresnels and PCs;
+  PAR 16, 38, 56, 64 and a Pinspot), Floodlights (4-cell Cycloramas, Ground Rows and Batten Floods
+  and single Floods in 500W / 100W, 1kW / 200W and 2kW / 400W LED), and Practicals and Effects
+  (practical lamps patched into the plot, neon, strobe, UV, mirror ball, LED wash, movers). Each
+  model has its own housing, beam and lamp; four-cell floods have per-cell level and colour.
+- **Barn doors** on every Fresnel and PC: attach or remove them, turn all four together through
+  360°, and hinge each door (top, bottom, left, right) in and out. The doors are drawn on the
+  lantern and the beam and the light on stage are cut to them. Open all, Reset and Shutter to a
+  slot. Lighting cues remember barn doors and glide between them.
+- **Theatrical Effects**: Silk Flames, Laser (Red, Green, Blue or RGB mixing), Haze and Fog.
+- **Pyrotechnics**: Gerb, Mine, Comet, Airburst, Flash Pot, Smoke Puff, Coloured Cookies, Flame
+  Projector, Fireball, Line Rocket, Maroon (Micro to Giant), Squib (with or without blood pack)
+  and Microdet, plus non-pyro Cold Spark, CO2 Jet and Confetti Cannon (paper or metallic), each
+  with the colours listed, a height and a duration. They play in the 3D view whenever their level
+  is up – fire them from lighting cues and GO – with ▶ Preview in the Inspector, and optional
+  dashed safety zones.
+- **Right-click a set piece** (in the 3D view or the outliner) to mirror it, turn it, or open and
+  close it.
+- Build Keywords lists the pianos and the whole lighting, effects and pyro library; new manual
+  chapter.
+
 ## v0.15.0 – 2026-12-16
 
 Stairs that turn the way you say, mirroring for everything, and turning pieces with the mouse.

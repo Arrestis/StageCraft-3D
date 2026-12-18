@@ -164,7 +164,6 @@ impl App {
 
     /// Add a fixture to every scene, hung in the given place, and select it.
     pub fn add_fixture(&mut self, kind: LightKind, hang: Hang) {
-        let v = self.project.venue.clone();
         let n = self.state().lights.iter().filter(|l| l.kind == kind).count() + 1;
         let mut l = Light { name: format!("{} {n}", kind.short()), kind, beam_deg: kind.default_beam(), ..Default::default() };
         if !kind.is_lantern() {
@@ -173,6 +172,14 @@ impl App {
         if kind == LightKind::LineArray {
             l.stack = 6;
         }
+        self.hang_fixture(l, hang);
+    }
+
+    /// Hang a new light (from the library or of a plain kind) somewhere, in every scene.
+    pub fn hang_fixture(&mut self, mut l: Light, hang: Hang) {
+        let v = self.project.venue.clone();
+        let kind = l.kind;
+        let n = self.state().lights.iter().filter(|q| q.kind == kind).count() + 1;
         let d = v.stage_depth;
         let hang = match hang {
             Hang::New(k) => {
@@ -217,6 +224,9 @@ impl App {
                     LightKind::LineArray => Some(([side, v.pros_height + 0.3, 0.5], [x, 0.0, v.house_start_z() + 6.0], "Hung by the arch")),
                     LightKind::Monitor => Some(([x, 0.0, -0.4], [x * 0.8, 1.2, -d * 0.6], "Stage edge")),
                     LightKind::Microphone | LightKind::MicBoom => Some(([x * 0.4, 0.0, -0.9], [x * 0.4, 1.4, -3.0], "On the stage")),
+                    // Effects and pyro stand on the stage floor, firing up (lasers aim upstage).
+                    LightKind::Laser => Some(([x * 0.3, 0.3, -d * 0.85], [0.0, 2.5, -0.5], "On the stage")),
+                    k if k.is_effect() => Some(([x * (v.pros_width * 0.25), 0.0, -d * 0.35 - (n as f32 % 3.0) * 0.4], [x * (v.pros_width * 0.25), 6.0, -d * 0.5], "On the stage")),
                     k if !k.is_lantern() => Some(([side, 0.35, 0.4], [x * 2.0, 1.2, v.house_start_z() + 6.0], "Beside the arch")),
                     _ => None,
                 };
